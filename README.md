@@ -14,7 +14,7 @@
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
   <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-0f7b0f">
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-6b4fbb"></a>
+  <a href="LICENSE"><img alt="Vice Tools License" src="https://img.shields.io/badge/license-Vice%20Tools%20License-6b4fbb"></a>
 </p>
 
 ![PxeVice Overview: 8 machines need a look, 4 were not serviced in the last 24 hours](docs/images/pxevice-overview.png)
@@ -23,7 +23,7 @@ A machine that should PXE boot starts from its disk instead, and SMSPXE.log says
 
 You do not need to know ConfigMgr to read the answer. Supporters get a short diagnosis they can act on, and a ConfigMgr administrator gets the log lines and the evidence behind it.
 
-It is one portable exe with an MSI for deployment, and a companion to [LogVice](https://github.com/Baldissera88/LogVice), [PolicyVice](https://github.com/Baldissera88/PolicyVice) and [TrackVice](https://github.com/Baldissera88/TrackVice): the same themes, the same Help and Settings, and SMSPXE.log opens in LogVice with one click. Free and open source under the MIT license.
+It is one portable exe with an MSI for deployment, and a companion to [LogVice](https://github.com/Baldissera88/LogVice), [PolicyVice](https://github.com/Baldissera88/PolicyVice) and [TrackVice](https://github.com/Baldissera88/TrackVice): the same themes, the same Help and Settings, and SMSPXE.log opens in LogVice with one click. Free to use.
 
 ## Features
 
@@ -378,11 +378,13 @@ What is planned next is in [ROADMAP.md](ROADMAP.md).
 
 ## Contributing
 
-Bugs and ideas are welcome: **Help > Report a problem** and **Suggest a feature** fill in a GitHub issue or discussion for you, and show exactly what goes along. Change the code with the tests in `tests/`, and run `./tests/run.sh`.
+Bugs and ideas are welcome: **Help > Report a problem** and **Suggest a feature** fill in a GitHub issue or discussion for you, and show exactly what goes along. Code changes are not taken as pull requests; describe the change in an issue instead.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+PxeVice is free to use, also at work and for customers, under the [Vice Tools License](LICENSE). The source code is public so you can see what PxeVice does, but it may not be copied, changed or shared without permission. Versions up to 2.0.0 keep the MIT license they were released with.
+
+For other uses or questions, write to [dbal.itx@gmail.com](mailto:dbal.itx@gmail.com).
 
 ## Author
 

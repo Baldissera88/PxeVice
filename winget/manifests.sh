@@ -74,7 +74,7 @@ PublisherSupportUrl: https://github.com/$repo/issues
 Author: Daniel L. Baldissera
 PackageName: PxeVice
 PackageUrl: https://github.com/$repo
-License: MIT
+License: Vice Tools License (free to use)
 LicenseUrl: https://github.com/$repo/blob/main/LICENSE
 Copyright: Copyright (c) 2026 Daniel L. Baldissera
 ShortDescription: Clears leftover PXE data in Configuration Manager so a machine can PXE boot again.

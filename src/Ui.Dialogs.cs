@@ -347,7 +347,7 @@ namespace PxeVice
             hero.Detail = "Built " + Program.BuildDate;
             hero.Developer = Program.Developer;
             hero.Blurb = "Shows every PXE boot from SMSPXE.log and what it got, checks why a machine is not offered a task sequence, and clears what the site keeps after a PXE boot, such as PXE flags and Unknown device records, so the machine can PXE boot again. A companion to LogVice, PolicyVice and TrackVice.";
-            hero.License = "Released under the MIT license.";
+            hero.License = "Free to use under the Vice Tools License.";
             Add(hero);
             Add(new SectionTitle("Command line"));
             KeyTable cli = new KeyTable(true, Cli.Help);
