@@ -83,6 +83,91 @@ namespace PxeVice
             g.Restore(st);
         }
 
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        static extern int SetWindowTheme(IntPtr hwnd, string app, string ids);
+
+        // Native scroll bars follow the theme: the dark ones on dark themes (Windows 10 1809 and later). A grid's own
+        // scroll bar controls (the sideways one of a wide table) are told too.
+        public static void ScrollTheme(Control c, Theme t)
+        {
+            try
+            {
+                if (c == null || !c.IsHandleCreated) return;
+                SetWindowTheme(c.Handle, t.IsDark ? "DarkMode_Explorer" : "Explorer", null);
+                if (!(c is DataGridView)) return;
+                foreach (Control k in c.Controls)
+                    if (k is ScrollBar && k.IsHandleCreated) SetWindowTheme(k.Handle, t.IsDark ? "DarkMode_Explorer" : "Explorer", null);
+            }
+            catch (Exception) { }
+        }
+
+        // A Windows control that draws its own scroll bars or drop-down: multi-line text boxes, lists, trees, grids,
+        // drop-downs and scrolling panels. Their scroll bars stay light on a dark theme unless they are told.
+        public static bool NativeScroller(Control c)
+        {
+            TextBoxBase tb = c as TextBoxBase;
+            if (tb != null) return tb.Multiline;
+            if (c is ListBox || c is TreeView || c is ListView || c is DataGridView || c is ComboBox) return true;
+            // A grid scrolls with scroll bar controls of its own, which take the theme only when they are told themselves.
+            if (c is ScrollBar) return true;
+            ScrollableControl sc = c as ScrollableControl;
+            return sc != null && !(c is Form) && sc.AutoScroll;
+        }
+
+        // Gives the title bar of a form and every native scroll bar and drop-down in it the theme, also those added later,
+        // and again when the theme changes (call Restyle then).
+        public static void Follow(Form f, Func<Theme> theme)
+        {
+            f.HandleCreated += delegate { TitleBar(f.Handle, theme()); };
+            FollowChildren(f, theme);
+        }
+
+        static void FollowChildren(Control parent, Func<Theme> theme)
+        {
+            parent.ControlAdded += delegate (object s, ControlEventArgs e) { FollowOne(e.Control, theme); };
+            foreach (Control c in parent.Controls) FollowOne(c, theme);
+        }
+
+        static void FollowOne(Control c, Func<Theme> theme)
+        {
+            if (c == null || c is ThemedScroll) return;
+            if (NativeScroller(c))
+            {
+                c.HandleCreated += delegate { NativeLook(c, theme()); };
+                if (c.IsHandleCreated) NativeLook(c, theme());
+            }
+            FollowChildren(c, theme);
+        }
+
+        static void NativeLook(Control c, Theme t)
+        {
+            // The drop-down of a ComboBox takes the dark look under another name.
+            if (c is ComboBox)
+            {
+                try { if (c.IsHandleCreated) SetWindowTheme(c.Handle, t.IsDark ? "DarkMode_CFD" : "CFD", null); }
+                catch (Exception) { }
+                return;
+            }
+            ScrollTheme(c, t);
+        }
+
+        // After a change of theme: the title bar and every native scroll bar and drop-down of the form.
+        public static void Restyle(Control root, Theme t)
+        {
+            Form f = root as Form;
+            if (f != null && f.IsHandleCreated) TitleBar(f.Handle, t);
+            Walk(root, t);
+        }
+
+        static void Walk(Control parent, Theme t)
+        {
+            foreach (Control c in parent.Controls)
+            {
+                if (NativeScroller(c)) NativeLook(c, t);
+                Walk(c, t);
+            }
+        }
+
         [DllImport("dwmapi.dll")]
         static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
@@ -117,8 +202,20 @@ namespace PxeVice
                 if (on == value) return;
                 on = value;
                 Invalidate();
+                if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.StateChange, -1);
                 if (Changed != null) Changed(this, EventArgs.Empty);
             }
+        }
+
+        // A screen reader hears a switch as a check box with its setting's name (SettingRow gives it) and On or Off.
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            PaintedAccessible a = new PaintedAccessible(this, AccessibleRole.CheckButton);
+            a.States = delegate { return on ? AccessibleStates.Checked : AccessibleStates.None; };
+            a.ValueText = delegate { return on ? "On" : "Off"; };
+            a.ActName = "Toggle";
+            a.Act = delegate { On = !On; };
+            return a;
         }
 
         protected override void OnClick(EventArgs e)
@@ -190,8 +287,30 @@ namespace PxeVice
                 if (value < 0 || value >= items.Length || value == sel) return;
                 sel = value;
                 Invalidate();
+                if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
                 if (Changed != null) Changed(this, EventArgs.Empty);
             }
+        }
+
+        Rectangle ItemRect(int i)
+        {
+            int px = Dpi.S(3);
+            for (int j = 0; j < i && j < items.Length; j++) px += ItemW(j);
+            return new Rectangle(px, 0, i < items.Length ? ItemW(i) : 0, Height);
+        }
+
+        // A screen reader hears the choices as radio buttons, the chosen one checked.
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            PaintedAccessible a = new PaintedAccessible(this, AccessibleRole.List);
+            a.ItemRole = AccessibleRole.RadioButton;
+            a.Count = delegate { return items.Length; };
+            a.ItemName = delegate (int i) { return items[i]; };
+            a.ItemBounds = ItemRect;
+            a.ItemSelected = delegate (int i) { return i == sel; };
+            a.Pick = delegate (int i) { Selected = i; };
+            a.ValueText = delegate { return sel >= 0 && sel < items.Length ? items[sel] : ""; };
+            return a;
         }
 
         int IndexAt(int x)
@@ -230,13 +349,15 @@ namespace PxeVice
         protected override bool IsInputKey(Keys keyData)
         {
             Keys k = keyData & Keys.KeyCode;
-            return k == Keys.Left || k == Keys.Right || base.IsInputKey(keyData);
+            return k == Keys.Left || k == Keys.Right || k == Keys.Home || k == Keys.End || base.IsInputKey(keyData);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
-            if (e.KeyCode == Keys.Left) { Selected = Math.Max(0, sel - 1); e.Handled = true; }
-            else if (e.KeyCode == Keys.Right) { Selected = Math.Min(items.Length - 1, sel + 1); e.Handled = true; }
+            if (e.KeyCode == Keys.Left) { Selected = KeyNav.Step(items.Length, sel, NavKey.Previous, false); e.Handled = true; }
+            else if (e.KeyCode == Keys.Right) { Selected = KeyNav.Step(items.Length, sel, NavKey.Next, false); e.Handled = true; }
+            else if (e.KeyCode == Keys.Home) { Selected = KeyNav.Step(items.Length, sel, NavKey.First, false); e.Handled = true; }
+            else if (e.KeyCode == Keys.End) { Selected = KeyNav.Step(items.Length, sel, NavKey.Last, false); e.Handled = true; }
             base.OnKeyDown(e);
         }
 
@@ -312,7 +433,15 @@ namespace PxeVice
     public sealed class SettingRow : Panel, IThemed, IMeasured
     {
         Theme theme = Theme.Light();
-        public string Glyph, Title, Desc, Value;
+        public string Glyph, Title, Value;
+        string desc;
+
+        // In the demos, the local paths in it are shown as made-up Windows paths (ShownPath).
+        public string Desc
+        {
+            get { return desc; }
+            set { desc = ShownPath.InText(value); }
+        }
         public bool MonoDesc;
         // A change that cannot be undone: the row is red and carries a tag after the title.
         public bool Danger;
@@ -325,8 +454,16 @@ namespace PxeVice
         // Puts a wide control under the text instead of beside it when the row is too narrow for both.
         public bool WrapAccessory;
         public event EventHandler MoreToggled;
-        bool expanded, linkHot;
-        Rectangle link;
+        // Reset beside the changed mark puts back the default of this one setting. Locked: a policy sets it, so no Reset.
+        public event EventHandler ResetClicked;
+        public bool Locked;
+        bool expanded, linkHot, resetHot;
+        Rectangle link, resetLink;
+
+        bool ShowReset
+        {
+            get { return Marked && !Locked && ResetClicked != null; }
+        }
 
         public SettingRow(string glyph, string title, string desc, Control right)
         {
@@ -335,7 +472,29 @@ namespace PxeVice
             Title = title;
             Desc = desc;
             Accessory = right;
-            if (right != null) Controls.Add(right);
+            if (right != null)
+            {
+                Controls.Add(right);
+                NameAccessory(right, title, desc);
+            }
+        }
+
+        // A screen reader names a switch, a choice or a field by the row it is on. A button keeps its own words and gets
+        // the row's title as its description, so several buttons called Open can be told apart.
+        static void NameAccessory(Control c, string title, string desc)
+        {
+            if (string.IsNullOrEmpty(title)) return;
+            if (c is FlatButton) { if (string.IsNullOrEmpty(c.AccessibleDescription)) c.AccessibleDescription = title; return; }
+            if (c is ButtonStrip)
+            {
+                foreach (Control k in c.Controls) NameAccessory(k, title, null);
+                return;
+            }
+            if (c is Toggle || c is Segmented || c is TextBoxBase || c is ComboBox || c is ThemePicker)
+            {
+                if (string.IsNullOrEmpty(c.AccessibleName)) c.AccessibleName = title;
+                if (string.IsNullOrEmpty(c.AccessibleDescription) && !string.IsNullOrEmpty(desc)) c.AccessibleDescription = ShownPath.InText(desc);
+            }
         }
 
         public bool Expanded
@@ -349,9 +508,12 @@ namespace PxeVice
             return Fonts.Icons != null && !string.IsNullOrEmpty(Glyph) ? Dpi.S(56) : Dpi.S(20);
         }
 
+        // The narrowest the title and description get beside the control on the right, at 100 %.
+        public const int MinTextWidth = 200;
+
         bool Under(int width)
         {
-            return WrapAccessory && Accessory != null && Accessory.Width + Dpi.S(32) > (width - TextX()) / 2;
+            return Accessory != null && NarrowFit.AccessoryUnder(width - TextX(), Accessory.Width + Dpi.S(32), WrapAccessory, Dpi.S(MinTextWidth));
         }
 
         int RightW(int width)
@@ -413,19 +575,27 @@ namespace PxeVice
         protected override void OnMouseMove(MouseEventArgs e)
         {
             bool hot = HasMore && link.Contains(e.Location);
-            if (hot != linkHot) { linkHot = hot; Cursor = hot ? Cursors.Hand : Cursors.Default; Invalidate(); }
+            bool rhot = ShowReset && resetLink.Contains(e.Location);
+            if (hot != linkHot || rhot != resetHot) { linkHot = hot; resetHot = rhot; Cursor = hot || rhot ? Cursors.Hand : Cursors.Default; Invalidate(); }
             base.OnMouseMove(e);
         }
 
         protected override void OnMouseLeave(EventArgs e)
         {
-            if (linkHot) { linkHot = false; Cursor = Cursors.Default; Invalidate(); }
+            if (linkHot || resetHot) { linkHot = false; resetHot = false; Cursor = Cursors.Default; Invalidate(); }
             base.OnMouseLeave(e);
         }
 
         protected override void OnMouseClick(MouseEventArgs e)
         {
             if (HasMore && link.Contains(e.Location)) Expanded = !expanded;
+            else if (ShowReset && resetLink.Contains(e.Location))
+            {
+                resetHot = false;
+                Cursor = Cursors.Default;
+                EventHandler h = ResetClicked;
+                if (h != null) h(this, EventArgs.Empty);
+            }
             base.OnMouseClick(e);
         }
 
@@ -457,11 +627,26 @@ namespace PxeVice
                 Shapes.Fill(g, tr, tr.Height / 2f, theme.ErrBg);
                 Draw.Text(g, RiskTag, Fonts.SmallSemibold, tr, theme.ErrFg, Draw.Line | TextFormatFlags.HorizontalCenter);
             }
+            resetLink = Rectangle.Empty;
             if (Marked)
             {
                 int d = Dpi.S(7);
                 int x = tx + Math.Min(tw - d, Draw.Measure(Title, Fonts.Ui).Width + Dpi.S(8));
                 Shapes.Fill(g, new RectangleF(x, y + (th - d) / 2f, d, d), d / 2f, theme.Accent);
+                if (ShowReset)
+                {
+                    Font rf = resetHot ? new Font(Fonts.Small, FontStyle.Underline) : Fonts.Small;
+                    try
+                    {
+                        int rx = x + d + Dpi.S(8), rw = Draw.Measure("Reset", rf).Width + Dpi.S(4);
+                        if (rx + rw <= tx + tw)
+                        {
+                            resetLink = new Rectangle(rx, y + (th - Fonts.Small.Height) / 2, rw, Fonts.Small.Height);
+                            Draw.Text(g, "Reset", rf, resetLink, theme.Accent, Draw.Line);
+                        }
+                    }
+                    finally { if (resetHot) rf.Dispose(); }
+                }
             }
             int ly = y + th;
             if (dh > 0)
