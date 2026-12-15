@@ -296,6 +296,31 @@ namespace PxeVice
             }
         }
 
+        // Whether the last read of a server failed because the connection was lost. Not a failed sign-in or a missing file.
+        readonly Dictionary<string, bool> lost = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+        // The result of reading a server: no error, or the exception that stopped it.
+        public void ReadResult(string server, Exception error)
+        {
+            lock (gate) lost[server] = error != null && ConnectionLoss.Is(error);
+        }
+
+        // The servers that have been read, and the ones among them that lost the connection the last time.
+        public List<string> Servers()
+        {
+            lock (gate) return new List<string>(lost.Keys);
+        }
+
+        public List<string> LostServers()
+        {
+            lock (gate)
+            {
+                List<string> l = new List<string>();
+                foreach (KeyValuePair<string, bool> kv in lost) if (kv.Value) l.Add(kv.Key);
+                return l;
+            }
+        }
+
         public void Note(string server, string note)
         {
             lock (gate)
