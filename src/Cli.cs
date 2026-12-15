@@ -67,6 +67,10 @@ namespace PxeVice
             new string[] { "/sql <server> /db <name>", "The site database, when it is not found from the SMS Provider" },
             new string[] { "/pxe <servers>", "PXE distribution points, separated by commas" },
             new string[] { "--demo", "Use sample data" },
+            new string[] { "--layout new|classic", "Open the window with that layout for this run" },
+            new string[] { "--fold", "With the new layout: start with the sidebar folded" },
+            new string[] { "--watch", "Open the window with the Watch window" },
+            new string[] { "--shot <file>", "Save a picture of the window and close. With --page <name>, --size <W>x<H>, --select <machine>, --tab <n> and --offline" },
         };
 
         public static void Usage()

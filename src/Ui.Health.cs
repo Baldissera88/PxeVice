@@ -37,6 +37,7 @@ namespace PxeVice
         void OpenHealth()
         {
             if (site == null || busy) return;
+            UsageCounter.Add("health");
             ISite s = site;
             busy = true;
             Cursor = Cursors.AppStarting;

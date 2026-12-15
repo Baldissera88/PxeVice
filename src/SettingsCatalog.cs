@@ -28,6 +28,19 @@ namespace PxeVice
         }
     }
 
+    // When a change of a setting takes effect.
+    public enum SettingApply
+    {
+        // At once, or the next time it is used.
+        Now,
+        // When Settings is closed.
+        WhenClosed,
+        // The next time PxeVice starts.
+        NextStart,
+        // At the next read of the site.
+        NextRead
+    }
+
     // One subject of the Settings window.
     public sealed class SettingPage
     {
@@ -40,6 +53,8 @@ namespace PxeVice
         public string Id, Page, Title, Summary, More, Keywords;
         // The title of the row when another part of PxeVice makes the row, such as Your storage or Updates.
         public string Row;
+        // When a change takes effect.
+        public SettingApply Apply = SettingApply.Now;
         // The values under HKCU\Software\PxeVice and what each is when nothing is saved. Only settings with
         // defaults get the changed mark and are reset. Customers, sign-ins and Your storage have none.
         public string[] Keys = new string[0];
@@ -92,7 +107,7 @@ namespace PxeVice
     // The subjects of the Settings window and every setting on them, in the order they are shown.
     public static class SettingsCatalog
     {
-        public const string General = "general", Site = "site", Account = "account", Watch = "watch", Resets = "reset",
+        public const string General = "general", Appearance = "appearance", Site = "site", Account = "account", Watch = "watch", Resets = "reset",
             Updates = "updates", LogVice = "logvice", Data = "data", Needs = "needs";
 
         // The subject Settings opened on last.
@@ -101,6 +116,7 @@ namespace PxeVice
         public static readonly SettingPage[] Pages =
         {
             P(General, "General", "The theme and what PxeVice does when it opens."),
+            P(Appearance, "Appearance", "The layout of the window."),
             P(Site, "Site", "The site server, the site database and the PXE distribution points PxeVice reads."),
             P(Account, "Service account", "The account PxeVice connects to the site with."),
             P(Watch, "Watch and PXE boots", "How often PxeVice reads, and how far back it looks for PXE boots."),
@@ -116,32 +132,44 @@ namespace PxeVice
             D("theme", General, "Theme", "The colours of PxeVice.",
                 "Vice is the default. System follows the Windows app mode. Terminal and Amber have square corners and show numbers in a monospace font. The same themes as TrackVice.",
                 "appearance colour color dark light vice terminal amber synthwave", "Theme", Palettes.Default),
-            D("watchonstart", Watch, "Watch when PxeVice opens", "Start watching at once.", null, "start open follow", "WatchOnStart", "0"),
+            D("layout", Appearance, "Layout", "Classic has the tabs at the top. New has a sidebar and one search.", "Classic is the default and stays as it is. An administrator can set the layout for everyone with the policy value Layout under HKLM\\SOFTWARE\\Policies\\PxeVice.", "classic new sidebar tabs window", LayoutChoice.PrefKey, LayoutChoice.Classic),
+            D("sidebar", Appearance, "Fold the sidebar", "Only icons in the sidebar of the new layout.", "The sidebar also folds by itself when the window is narrow. Ctrl+B folds and unfolds it.", "collapse narrow icons ctrl+b", "SidebarFolded", "0"),
+            Applied(SettingApply.NextStart, D("watchonstart", Watch, "Watch when PxeVice opens", "Start watching at once.", null, "start open follow", "WatchOnStart", "0")),
 
-            D("siteserver", Site, "Site server", "The server with the SMS Provider. Empty means this computer.", null, "provider sms wmi connect", "SiteServer", null),
-            D("sqlserver", Site, "SQL Server", "Found from the site when empty. For a named instance, use SERVER\\INSTANCE.", null, "database instance sql", "SqlServer", null),
-            D("database", Site, "Site database", "Found from the site when empty, such as CM_P01.", "If you see \u201cCannot open database P01\u201d, the name is the site code. The database is called CM_ and the site code.", "cm_ login failed cannot open", "Database", null),
-            D("findpxe", Site, "Find the PXE distribution points from the site", "Every distribution point with PXE turned on, from the site.", null, "dp distribution point pxe servers", "FindPxeServers", "1"),
-            D("pxeservers", Site, "PXE distribution points", "Added to the ones found, or the only ones used when the setting above is off. Separate several with commas.", null, "dp servers", "PxeServers", null),
-            D("pxelog", Site, "SMSPXE.log", "Only when PxeVice does not find it. <server> stands for each PXE distribution point.", "Such as \\\\<server>\\D$\\SMS\\Logs\\SMSPXE.log.", "log path share", "PxeLogPath", null),
+            Applied(SettingApply.WhenClosed, D("siteserver", Site, "Site server", "The server with the SMS Provider. Empty means this computer.", null, "provider sms wmi connect", "SiteServer", null)),
+            Applied(SettingApply.WhenClosed, D("sqlserver", Site, "SQL Server", "Found from the site when empty. For a named instance, use SERVER\\INSTANCE.", null, "database instance sql", "SqlServer", null)),
+            Applied(SettingApply.WhenClosed, D("database", Site, "Site database", "Found from the site when empty, such as CM_P01.", "If you see \u201cCannot open database P01\u201d, the name is the site code. The database is called CM_ and the site code.", "cm_ login failed cannot open", "Database", null)),
+            Applied(SettingApply.WhenClosed, D("findpxe", Site, "Find the PXE distribution points from the site", "Every distribution point with PXE turned on, from the site.", null, "dp distribution point pxe servers", "FindPxeServers", "1")),
+            Applied(SettingApply.WhenClosed, D("pxeservers", Site, "PXE distribution points", "Added to the ones found, or the only ones used when the setting above is off. Separate several with commas.", null, "dp servers", "PxeServers", null)),
+            Applied(SettingApply.WhenClosed, D("pxelog", Site, "SMSPXE.log", "Only when PxeVice does not find it. <server> stands for each PXE distribution point.", "Such as \\\\<server>\\D$\\SMS\\Logs\\SMSPXE.log.", "log path share", "PxeLogPath", null)),
             D("savedsites", Site, "Saved sites", "Sites you switch between with Site in the toolbar.", null, "switch lab production"),
 
-            D("account", Account, "Account", "PxeVice connects to the site, the database and the PXE points with this account, like runas /netonly.", "On this PC you are still yourself, and the activity log says both. Leave it empty to use your own account.", "service account runas netonly password dpapi svc", RunAs.UserPref, null),
-            D("useaccount", Account, "Use the account", "Connects again with the account now.", null, "connect password forget"),
+            Applied(SettingApply.WhenClosed, D("account", Account, "Account", "PxeVice connects to the site, the database and the PXE points with this account, like runas /netonly.", "On this PC you are still yourself, and the activity log says both. Leave it empty to use your own account.", "service account runas netonly password dpapi svc", RunAs.UserPref, null)),
+            Applied(SettingApply.WhenClosed, D("useaccount", Account, "Use the account", "Connects again with the account now.", null, "connect password forget")),
 
             D("watchseconds", Watch, "Read every", "How often Watch reads the site and the new lines of SMSPXE.log.", null, "interval seconds refresh", "WatchSeconds", "10"),
             D("watchafterreset", Watch, "Watch after a reset", "Start watching after a reset, so PxeVice tells what the machine gets at its next PXE boot.", null, "follow", "WatchAfterReset", "1"),
-            D("requesthours", Watch, "PXE boots from the last", "The PXE boots tab, and machines listed only for a PXE boot that was not serviced.", "PxeVice reads up to 8 MB of SMSPXE.log and SMSPXE.lo_ when it connects.", "hours days history log", "RequestHours", "24"),
+            Applied(SettingApply.WhenClosed, D("requesthours", Watch, "PXE boots from the last", "The PXE boots tab, and machines listed only for a PXE boot that was not serviced.", "PxeVice reads up to 8 MB of SMSPXE.log and SMSPXE.lo_ when it connects.", "hours days history log", "RequestHours", "24")),
+
+            D("watchnotify", Watch, "Tell me about PXE boots that were not serviced", "A Windows notification when a machine PXE boots and nothing serves it.", "For the Watch window.", "notification toast alert watch window", "WatchNotify", "1"),
+            D("watchnotifyserved", Watch, "Tell me about PXE boots that were served too", "A notification for every PXE boot, not only the ones that were not serviced.", "For the Watch window.", "notification toast alert watch window served", "WatchNotifyServed", "0"),
+            D("watchsound", Watch, "Play a sound with a notification", "The Windows sound for a notification.", "For the Watch window.", "sound beep alert watch window", "WatchSound", "0"),
+            D("watchtray", Watch, "Keep watching from the tray", "Closing the Watch window keeps PxeVice watching, with an icon in the tray.", "For the Watch window.", "notification area icon watch window", "WatchTray", "0"),
+            D("watchrows", Watch, "Rows in the Watch window", "How many of the newest PXE boots the Watch window lists, from 3 to 20.", "For the Watch window.", "newest list size watch window", "WatchRows", "8"),
 
             D("deleteunknown", Resets, "Delete Unknown device records", "Turned on when the reset page opens.", "Named device records are never deleted unless you turn that on for the reset.", "unknown computer record x86 x64", "DeleteUnknown", "1"),
             D("restartpxe", Resets, "Restart the PXE service", "Turned on when the reset page opens.", "Needs administrator rights on the distribution point.", "wds smspxe service", "RestartPxe", "0"),
 
             D("updatecheck", Updates, "Check for updates", "Once a day when PxeVice opens, it asks GitHub for the latest release.", "Nothing about you or the site is sent. Administrators can turn it off for everyone with the DWORD DisableUpdateCheck = 1 under HKLM\\SOFTWARE\\Policies\\PxeVice.", "github version release", "UpdateCheck", "1"),
             D("updateinstall", Updates, "Install updates from PxeVice", "Shows an Install button for a new version.", "PxeVice downloads the MSI (or the exe when it is not installed), checks it against SHA256SUMS.txt, closes, installs and opens again. The MSI asks for administrator rights. The DWORD DisableUpdateInstall = 1 under the same key turns it off for everyone.", "github download msi", "UpdateInstall", "0"),
+            D("whatsnew", Updates, "What's new", "What changed in the newest versions of PxeVice.", null, "changelog release notes versions changes"),
             D("version", Updates, "Version", "The version you have and when PxeVice last asked GitHub.", null, "check now about"),
 
             D("logvice", LogVice, "LogVice", "Where LogVice is.", null, "log viewer browse locate", "LogVicePath", null),
 
+            D("usagedata", Data, "Usage data", "Send anonymous usage data once a day. It is off until you turn it on.", "It tells which features are used, never a name, an address or a log line. Administrators can turn it off for everyone with the DWORD DisableUsageData = 1 under HKLM\\SOFTWARE\\Policies\\PxeVice.", "privacy telemetry statistics anonymous", "UsageData", null),
+            D("usagesent", Data, "What is sent", "The exact text PxeVice would send next.", null, "usage data json privacy show"),
+            D("settingstransfer", Data, "Settings file", "Save your settings to a file, or read them from one.", "The file never holds the service account, passwords, saved sites or usage data.", "export import backup copy transfer"),
             D("settingsfile", Data, "Where settings are stored", "In the registry, for your Windows user only.", null, "registry hkcu"),
             D("needsread", Needs, "Reading the site", "A role that can read devices, collections, deployments, task sequences, content status and distribution points, such as Read-only Analyst, on the SMS Provider.", "Remote WMI to the SMS Provider on the site server.", "rights role wmi provider analyst permissions"),
             D("needsdb", Needs, "The site database", "SELECT on v_R_System, v_Advertisement, v_Package and LastPXEAdvertisement, with Windows authentication.", "DELETE on LastPXEAdvertisement is only needed for a reset.", "sql select delete rights permissions"),
@@ -177,6 +205,12 @@ namespace PxeVice
             }
             d.Keys = keys.ToArray();
             d.Defaults = defaults.ToArray();
+            return d;
+        }
+
+        static SettingDef Applied(SettingApply apply, SettingDef d)
+        {
+            d.Apply = apply;
             return d;
         }
 

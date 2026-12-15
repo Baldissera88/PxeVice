@@ -106,6 +106,7 @@ namespace PxeVice
             Controls.Add(content);
             Controls.Add(tabs);
             Controls.Add(chips);
+            Controls.Add(noticeHost);
             Controls.Add(banner);
             busyBar.Dock = DockStyle.Top;
             Controls.Add(busyBar);
@@ -124,37 +125,10 @@ namespace PxeVice
                 Reload(false);
                 if (Prefs.GetBool("WatchOnStart", false)) SetWatch(true);
                 if (!demo && Program.Start.Shot == null) StartUpdateCheck();
+                UsageCounter.Add("start");
+                if (demo) UsageCounter.Add("demo");
+                StartOps();
             });
-        }
-
-        // ---------- updates ----------
-
-        // Once a day at the most: asks GitHub for the latest release and says so when there is a newer one.
-        void StartUpdateCheck()
-        {
-            Updater.CleanUp(Program.Location);
-            if (Updater.CheckBlocked != null || !Updater.DueAt(DateTime.UtcNow)) return;
-            Updater.CheckAsync(delegate (UpdateInfo r)
-            {
-                try { BeginInvoke((MethodInvoker)delegate { UpdateChecked(r); }); }
-                catch (Exception) { }
-            });
-        }
-
-        void UpdateChecked(UpdateInfo r)
-        {
-            if (r == null || !r.Newer || r.Error != null) return;
-            // Do not take the place of a message about a reset that is waiting.
-            if (banner.Visible) { Status("PxeVice " + r.Latest + " is available. Settings > Updates shows what is new."); return; }
-            Banner("PxeVice " + r.Latest + " is available. You have " + Cli.Version + ".", false, "Update");
-        }
-
-        void ShowUpdate()
-        {
-            UpdateInfo r = Updater.Last;
-            if (r == null || !r.Newer) return;
-            using (UpdateDialog d = new UpdateDialog(theme, r)) d.ShowDialog(this);
-            if (bannerAction == "Update" && !Updater.CanInstall(r, Updater.IsInstalled(Program.Location))) Banner(null, false, null);
         }
 
         // ---------- building ----------
@@ -683,6 +657,7 @@ namespace PxeVice
             watchTimer.Interval = Math.Max(3, Prefs.GetInt("WatchSeconds", 10)) * 1000;
             watchTimer.Enabled = on;
             Status(on ? "Watching: PxeVice reads the site and SMSPXE.log every " + (watchTimer.Interval / 1000) + " seconds. Boot the machine from the network now." : "Stopped watching.");
+            WatchChanged(on);
             if (on && !busy) Reload(true);
         }
 
@@ -696,6 +671,7 @@ namespace PxeVice
             }
             busy = true;
             bRefresh.Enabled = false;
+            ReadStarted(quiet);
             if (!quiet)
             {
                 busyBar.Running = true;
@@ -736,11 +712,17 @@ namespace PxeVice
                 site = connectFailed ? null : s;
                 if (err != null)
                 {
-                    string where = connectFailed ? "Could not connect to " + (Prefs.Get("SiteServer", null) ?? Environment.MachineName) : "Could not read " + (s != null ? s.Info.Database + " on " + s.Info.SqlServer : "the site");
-                    if (RunAs.Account != null) where += " as " + RunAs.Account;
-                    string hint = RunAs.Account != null ? " If the password of the service account is wrong, use it again in Settings and type the password." : "";
-                    Banner(where + ": " + err.Message + hint, true, "Settings");
-                    Status("Reading failed: " + err.Message);
+                    // A hook may show the failure its own way; then the banner and the status line are skipped.
+                    bool handled = false;
+                    ReadFailed(err, connectFailed, quiet, ref handled);
+                    if (!handled)
+                    {
+                        string where = connectFailed ? "Could not connect to " + (Prefs.Get("SiteServer", null) ?? Environment.MachineName) : "Could not read " + (s != null ? s.Info.Database + " on " + s.Info.SqlServer : "the site");
+                        if (RunAs.Account != null) where += " as " + RunAs.Account;
+                        string hint = RunAs.Account != null ? " If the password of the service account is wrong, use it again in Settings and type the password." : "";
+                        Banner(where + ": " + err.Message + hint, true, "Settings");
+                        Status("Reading failed: " + err.Message);
+                    }
                 }
                 else
                 {
@@ -904,6 +886,7 @@ namespace PxeVice
             }
             firstRead = false;
             WaitBanner();
+            AfterBind(d, quiet);
         }
 
         bool InWindow(PxeRequest r, DateTime now)
@@ -1413,6 +1396,7 @@ namespace PxeVice
         {
             if (site == null || m.Key == null || checking.ContainsKey(m.Key)) return;
             checking[m.Key] = true;
+            UsageCounter.Add("check");
             ISite s = site;
             CheckCache c = cache;
             ThreadPool.QueueUserWorkItem(delegate
@@ -1617,6 +1601,9 @@ namespace PxeVice
 
         void Run(ISite s, Plan plan, List<Machine> sel, string ticketText)
         {
+            UsageCounter.Add("reset");
+            if (!string.IsNullOrEmpty(ticketText)) UsageCounter.Add("ticket");
+            ResetRunning = true;
             busy = true;
             busyBar.Running = true;
             bRefresh.Enabled = false;
@@ -1646,6 +1633,7 @@ namespace PxeVice
 
         void Ran(List<Activity> done, Exception err, List<Machine> sel, DateTime started, Plan plan)
         {
+            ResetRunning = false;
             busy = false;
             busyBar.Running = false;
             bRefresh.Enabled = true;
@@ -1717,17 +1705,6 @@ namespace PxeVice
 
         // ---------- export ----------
 
-        void ExportMenu()
-        {
-            ContextMenuStrip m = Menus.New(theme);
-            Menus.Add(m, "Report of the selected machines for the ticket (HTML)…   Ctrl+E", delegate { ExportReport(); }).Enabled = machines.SelectedItems.Count > 0;
-            Menus.Add(m, "Report of every machine on the list (HTML)…", delegate { ExportReport(machines.Rows); }).Enabled = machines.Rows.Count > 0;
-            Menus.Add(m, "Copy the check of the selected machine as text", delegate { CopyCheck(); }).Enabled = machines.SelectedItems.Count == 1;
-            Menus.Separator(m);
-            Menus.Add(m, "PXE boots as CSV…", delegate { ExportRequests(); }).Enabled = data != null && data.Requests.Count > 0;
-            m.Show(bExport, new Point(0, bExport.Height));
-        }
-
         void CopyCheck()
         {
             List<Machine> sel = machines.SelectedItems;
@@ -1759,6 +1736,7 @@ namespace PxeVice
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 file = d.FileName;
             }
+            UsageCounter.Add("report_html");
             ISite s = site;
             CheckCache c = cache;
             List<Activity> acts = new List<Activity>();
@@ -1791,23 +1769,6 @@ namespace PxeVice
                 }
                 catch (Exception) { }
             });
-        }
-
-        void ExportRequests()
-        {
-            if (data == null) return;
-            using (SaveFileDialog d = new SaveFileDialog())
-            {
-                d.Filter = "CSV|*.csv";
-                d.FileName = "PxeVice PXE boots " + DateTime.Now.ToString("yyyy-MM-dd HHmm", Inv) + ".csv";
-                if (d.ShowDialog(this) != DialogResult.OK) return;
-                try
-                {
-                    File.WriteAllText(d.FileName, Report.RequestsCsv(requests.Rows, data.DeploymentNames), new UTF8Encoding(true));
-                    Status("Saved " + d.FileName);
-                }
-                catch (Exception ex) { Status("Not saved: " + ex.Message); }
-            }
         }
 
         // ---------- sites ----------
@@ -1975,6 +1936,7 @@ namespace PxeVice
             try
             {
                 LogViceLink.Open(exe, path);
+                UsageCounter.Add("open_logvice");
                 Status("Opened in LogVice: " + path);
             }
             catch (Exception ex) { Status("LogVice did not start: " + ex.Message); }
@@ -2009,36 +1971,12 @@ namespace PxeVice
 
         void OpenSettings()
         {
+            UsageCounter.Add("settings");
             using (SettingsDialog d = new SettingsDialog(theme, site != null ? site.Info : null))
             {
-                d.ThemeChanged += delegate
-                {
-                    theme = Theme.Named(Theme.SavedName());
-                    ApplyTheme();
-                };
+                WireSettings(d);
                 d.ShowDialog(this);
-                if (d.UseAccountNow && !demo)
-                {
-                    if (string.IsNullOrEmpty(Prefs.Get(RunAs.UserPref, null)))
-                    {
-                        RunAs.Stop();
-                        Status("No service account is set, so PxeVice uses your own account.");
-                    }
-                    else if (Program.UseAccount(this, true)) Status("Connecting as " + RunAs.Account + "…");
-                    Reconnect();
-                    return;
-                }
-                Engine.RequestWindow = TimeSpan.FromHours(Math.Max(1, Prefs.GetInt("RequestHours", 24)));
-                if (watching) watchTimer.Interval = Math.Max(3, Prefs.GetInt("WatchSeconds", 10)) * 1000;
-                requestSignature = "";
-                if (d.SiteChanged && !demo)
-                {
-                    // Changes to the site in use go into its saved copy as well.
-                    SavedSite cur = Sites.Current();
-                    if (!string.IsNullOrEmpty(cur.Name) && Sites.Find(cur.Name) != null) Sites.Save(cur);
-                    Reconnect();
-                }
-                else if (data != null) Reload(false);
+                AfterSettings(d);
             }
         }
 
@@ -2053,6 +1991,8 @@ namespace PxeVice
             Menus.Add(m, "Report a problem…", delegate { OpenProblem(); });
             Menus.Add(m, "Suggest a feature…", delegate { using (FeatureDialog d = new FeatureDialog(theme)) d.ShowDialog(this); });
             Menus.Add(m, "Tell the author you use PxeVice…", delegate { using (TellAuthorDialog d = new TellAuthorDialog(theme)) d.ShowDialog(this); });
+            HelpMenuUpdate(m);
+            HelpMenuOps(m);
             Menus.Separator(m);
             Menus.Add(m, "About PxeVice and the command line  (F1)", delegate { About(); });
             m.Show(bHelp, new Point(0, bHelp.Height));
@@ -2103,6 +2043,9 @@ namespace PxeVice
         {
             try
             {
+                bool opsHandled = false;
+                OpsKey(keyData, ref opsHandled);
+                if (opsHandled) return true;
                 switch (keyData)
                 {
                     case Keys.F5: Reload(false); return true;
@@ -2157,6 +2100,7 @@ namespace PxeVice
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            ClosingOps();
             watchTimer.Enabled = false;
             Rectangle r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
             Prefs.Set("Bounds", r.X + "," + r.Y + "," + r.Width + "," + r.Height);

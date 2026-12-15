@@ -34,6 +34,24 @@ namespace PxeVice
             catch (Exception) { return 0; }
         }
 
+        // Reads a text policy value (REG_SZ) of this PC, null when it is not set. Replaced in the tests.
+        public static Func<string, string> ReadText = ReadTextValue;
+
+        static string ReadTextValue(string name)
+        {
+            try
+            {
+                using (RegistryKey b = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+                using (RegistryKey k = b.OpenSubKey(Updater.PolicyKey))
+                {
+                    if (k == null) return null;
+                    object v = k.GetValue(name);
+                    return v is string ? (string)v : null;
+                }
+            }
+            catch (Exception) { return null; }
+        }
+
         public static bool ReadOnly { get { return Read(ReadOnlyName) != 0; } }
         public static bool RequireTicket { get { return Read(RequireTicketName) != 0; } }
         public static bool NoDeletion { get { return Read(NoDeleteName) != 0; } }

@@ -7,7 +7,7 @@ namespace PxeVice
     using System.Windows.Forms;
 
     // Settings: the subjects on the left, one page on the right and a search over all of them.
-    public sealed class SettingsDialog : PageForm
+    public sealed partial class SettingsDialog : PageForm
     {
         public event EventHandler ThemeChanged;
         public bool SiteChanged;
@@ -15,7 +15,7 @@ namespace PxeVice
         // Off for screenshots, so the subject shown is not saved.
         public static bool RememberPage = true;
 
-        static readonly string[] PageGlyphs = { Glyphs2.Settings, Glyphs3.Server, Glyphs.Shield, Glyphs.Watch, Glyphs3.Delete, Glyphs2.Sync, Glyphs2.Folder, Glyphs.Log, Glyphs.Info };
+        static readonly string[] PageGlyphs = { Glyphs2.Settings, Glyphs2.Palette, Glyphs3.Server, Glyphs.Shield, Glyphs.Watch, Glyphs3.Delete, Glyphs2.Sync, Glyphs2.Folder, Glyphs.Log, Glyphs.Info };
 
         readonly ISettingStore store = new PrefsSettingStore();
         readonly SiteInfo info;
@@ -32,6 +32,7 @@ namespace PxeVice
         Control pendingScroll;
         bool quiet;
         SettingRow logViceRow, pxeRow, accountRow, checkRow;
+        bool appearanceReady;
 
         public SettingsDialog(Theme t, SiteInfo info) : this(t, info, null)
         {
@@ -40,7 +41,17 @@ namespace PxeVice
         public SettingsDialog(Theme t, SiteInfo info, string page) : base("PxeVice settings", t)
         {
             this.info = info;
-            subjects = new SubjectList(SettingsCatalog.Pages, PageGlyphs);
+            // The Appearance subject is shown once something builds it.
+            AppearanceReady(ref appearanceReady);
+            List<SettingPage> shownPages = new List<SettingPage>();
+            List<string> shownGlyphs = new List<string>();
+            for (int i = 0; i < SettingsCatalog.Pages.Length; i++)
+            {
+                if (SettingsCatalog.Pages[i].Id == SettingsCatalog.Appearance && !appearanceReady) continue;
+                shownPages.Add(SettingsCatalog.Pages[i]);
+                shownGlyphs.Add(PageGlyphs[i]);
+            }
+            subjects = new SubjectList(shownPages.ToArray(), shownGlyphs.ToArray());
             subjects.Dock = DockStyle.Left;
             subjects.Width = Dpi.S(208);
             subjects.ApplyTheme(t);
@@ -66,7 +77,7 @@ namespace PxeVice
                 if (e.KeyCode == Keys.Enter && search.Text.Trim().Length > 0)
                 {
                     e.Handled = e.SuppressKeyPress = true;
-                    List<SettingDef> hits = SettingsCatalog.Search(search.Text);
+                    List<SettingDef> hits = Offered(SettingsCatalog.Search(search.Text));
                     if (hits.Count > 0) Open(hits[0]);
                 }
                 else if (e.KeyCode == Keys.Down) { e.Handled = true; subjects.Focus(); }
@@ -95,6 +106,16 @@ namespace PxeVice
         {
             get { return current; }
         }
+
+        // The look of Settings as a page of the main window, without its own frame. Filled in with the embedded page.
+        public void ApplyEmbeddedLook()
+        {
+        }
+
+        // Raised when another subject is shown. Filled in with the embedded page.
+        #pragma warning disable 67
+        public event EventHandler PageShown;
+        #pragma warning restore 67
 
         void PaintChrome(Theme t)
         {
@@ -147,7 +168,7 @@ namespace PxeVice
 
         public void ShowPage(string id, string highlight)
         {
-            if (SettingsCatalog.Page(id) == null) id = SettingsCatalog.General;
+            if (SettingsCatalog.Page(id) == null || (id == SettingsCatalog.Appearance && !appearanceReady)) id = SettingsCatalog.General;
             if (lit != null) { lit.Highlight = false; lit.Invalidate(); lit = null; }
             current = id;
             subjects.Selected = id;
@@ -183,6 +204,7 @@ namespace PxeVice
             switch (id)
             {
                 case SettingsCatalog.General: BuildGeneral(l); break;
+                case SettingsCatalog.Appearance: BuildAppearance(l); break;
                 case SettingsCatalog.Site: BuildSite(l); break;
                 case SettingsCatalog.Account: BuildAccount(l); break;
                 case SettingsCatalog.Watch: BuildWatch(l); break;
@@ -308,7 +330,7 @@ namespace PxeVice
             subjects.Selected = null;
             ClearResults();
             ClearItems();
-            List<SettingDef> hits = SettingsCatalog.Search(text);
+            List<SettingDef> hits = Offered(SettingsCatalog.Search(text));
             SettingsHeader h = new SettingsHeader("Search", hits.Count == 0
                 ? "No setting matches “" + text + "”."
                 : hits.Count + (hits.Count == 1 ? " setting matches “" : " settings match “") + text + "”. Enter opens the first.");
@@ -456,6 +478,7 @@ namespace PxeVice
             l.Add(Bind("watchseconds", new SettingRow(Glyphs.Watch, "Read every", null, segWatch)));
             l.Add(Bind("watchafterreset", new SettingRow(Glyphs.Watch, "Watch after a reset", null, afterReset)));
             l.Add(Bind("requesthours", new SettingRow(Glyphs3.History, "PXE boots from the last", null, segHours)));
+            BuildWatchWindowRows(l);
         }
 
         void BuildReset(List<Control> l)
@@ -468,37 +491,6 @@ namespace PxeVice
             restart.Changed += Safe.Wrap(delegate { Prefs.SetBool("RestartPxe", restart.On); });
             l.Add(Bind("deleteunknown", new SettingRow(Glyphs3.Delete, "Delete Unknown device records", null, unknown)));
             l.Add(Bind("restartpxe", new SettingRow(Glyphs3.Network, "Restart the PXE service", null, restart)));
-        }
-
-        void BuildUpdates(List<Control> l)
-        {
-            Toggle checkUpdates = new Toggle();
-            checkUpdates.On = Updater.CheckOn;
-            checkUpdates.Changed += Safe.Wrap(delegate { Updater.CheckOn = checkUpdates.On; });
-            Toggle installUpdates = new Toggle();
-            installUpdates.On = Updater.InstallOn;
-            installUpdates.Changed += Safe.Wrap(delegate { Updater.InstallOn = installUpdates.On; });
-            FlatButton bNow = SmallButton("Check now", delegate
-            {
-                if (Updater.CheckBlocked != null) { checkRow.Desc = Updater.CheckBlocked; Relayout(); return; }
-                checkRow.Desc = "Asking GitHub\u2026";
-                Relayout();
-                Updater.CheckAsync(delegate (UpdateInfo r)
-                {
-                    try { BeginInvoke((MethodInvoker)delegate { checkRow.Desc = UpdateText(r); Relayout(); }); }
-                    catch (Exception) { }
-                });
-            });
-            FlatButton bNews = SmallButton("Update", delegate
-            {
-                UpdateInfo r = Updater.Last;
-                if (r == null || !r.Newer) { checkRow.Desc = "There is no newer version to show. Press Check now."; Relayout(); return; }
-                using (UpdateDialog d = new UpdateDialog(theme, r)) d.ShowDialog(this);
-            });
-            l.Add(Bind("updatecheck", new SettingRow(Glyphs3.Network, "Check for updates", null, checkUpdates)));
-            l.Add(Bind("updateinstall", new SettingRow(Glyphs3.Play, "Install updates from PxeVice", null, installUpdates)));
-            checkRow = new SettingRow(Glyphs.Info, "Version", "Version " + Cli.Version + ". " + LastCheckText(), new ButtonStrip(bNow, bNews));
-            l.Add(Bind("version", checkRow));
         }
 
         void BuildLogVice(List<Control> l)
@@ -532,6 +524,14 @@ namespace PxeVice
             SettingRow log = new SettingRow(Glyphs3.History, "Activity log", ActivityLog.FilePath + "\nEvery change PxeVice makes, with who made it, in the CMTrace format.", new ButtonStrip(bFolder));
             log.MonoDesc = true;
             l.Add(Bind("activitylog", log));
+            BuildUsageRows(l);
+        }
+
+        // The settings of a search, without those of a subject that is not shown.
+        List<SettingDef> Offered(List<SettingDef> hits)
+        {
+            hits.RemoveAll(delegate (SettingDef d) { return d.Page == SettingsCatalog.Appearance && !appearanceReady; });
+            return hits;
         }
 
         // ---------- helpers ----------

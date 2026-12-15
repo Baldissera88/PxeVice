@@ -154,6 +154,7 @@ namespace PxeVice
                     BootKeys.Maker one = mk;
                     menu.Items.Add(one.Name, null, delegate
                     {
+                        UsageCounter.Add("copy_user");
                         try { Clipboard.SetText(BootKeys.ForUser(machines[0].Name, one)); } catch (Exception) { }
                     });
                 }

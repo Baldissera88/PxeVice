@@ -6,10 +6,15 @@ namespace PxeVice
     using System.Runtime.InteropServices;
     using System.Windows.Forms;
 
-    // What a screenshot run asks for: --shot <file>, --page <name>, --size <W>x<H>, --select <machine> and --tab <n>.
+    // What a screenshot run asks for: --shot <file>, --page <name>, --size <W>x<H>, --select <machine> and --tab <n>, and the
+    // window options --layout new|classic, --fold, --watch and --offline.
     public sealed class StartOptions
     {
         public string Shot, Page, Select;
+        // --layout: "new" or "classic" for this run, or null.
+        public string Layout;
+        // --fold: start with the sidebar folded. --watch: start with the Watch window. --offline: show the lost connection bar (demo and shots).
+        public bool Fold, Watch, Offline;
         public int Tab = -1;
         public System.Drawing.Size Size;
     }
@@ -143,6 +148,10 @@ namespace PxeVice
                     else if (low == "--shot" && i + 1 < args.Length) Start.Shot = args[++i];
                     else if (low == "--page" && i + 1 < args.Length) Start.Page = args[++i];
                     else if (low == "--select" && i + 1 < args.Length) Start.Select = args[++i];
+                    else if (low == "--layout" && i + 1 < args.Length) Start.Layout = args[++i];
+                    else if (low == "--fold") Start.Fold = true;
+                    else if (low == "--watch") Start.Watch = true;
+                    else if (low == "--offline") Start.Offline = true;
                     else if (low == "--tab" && i + 1 < args.Length) int.TryParse(args[++i], out Start.Tab);
                     else if (low == "--size" && i + 1 < args.Length)
                     {
@@ -154,27 +163,11 @@ namespace PxeVice
                 }
                 args = rest.ToArray();
             }
-            if (UpdateJob.Is(args))
-            {
-                // The helper of an update: PxeVice has closed, or is about to.
-                try { SetProcessDPIAware(); } catch (Exception) { }
-                try
-                {
-                    Application.EnableVisualStyles();
-                    Application.SetCompatibleTextRenderingDefault(false);
-                }
-                catch (InvalidOperationException) { }
-                try
-                {
-                    using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) Dpi.Scale = Math.Max(1f, g.DpiX / 96f);
-                }
-                catch (Exception) { }
-                UpdateJob job = new UpdateJob(args);
-                Application.Run(new UpdateWindow(job));
-                return job.Result;
-            }
+            if (UpdateJob.Is(args)) return UpdateHelper.Run(args);
             bool demo = false;
             foreach (string a in args ?? new string[0]) if (Cli.IsDemo(a)) demo = true;
+            ShownPath.Self = Location;
+            ShownPath.Pretend = demo || Start.Shot != null;
             bool cli = false;
             foreach (string a in args ?? new string[0]) if ((a.StartsWith("/") || a.StartsWith("-")) && !Cli.IsDemo(a)) cli = true;
             if (cli)

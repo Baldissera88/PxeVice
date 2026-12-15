@@ -1,0 +1,40 @@
+namespace PxeVice
+{
+    using System;
+    using System.Collections.Generic;
+    using System.Windows.Forms;
+
+    public sealed partial class SettingsDialog
+    {
+        void BuildUpdates(List<Control> l)
+        {
+            Toggle checkUpdates = new Toggle();
+            checkUpdates.On = Updater.CheckOn;
+            checkUpdates.Changed += Safe.Wrap(delegate { Updater.CheckOn = checkUpdates.On; });
+            Toggle installUpdates = new Toggle();
+            installUpdates.On = Updater.InstallOn;
+            installUpdates.Changed += Safe.Wrap(delegate { Updater.InstallOn = installUpdates.On; });
+            FlatButton bNow = SmallButton("Check now", delegate
+            {
+                if (Updater.CheckBlocked != null) { checkRow.Desc = Updater.CheckBlocked; Relayout(); return; }
+                checkRow.Desc = "Asking GitHub\u2026";
+                Relayout();
+                Updater.CheckAsync(delegate (UpdateInfo r)
+                {
+                    try { BeginInvoke((MethodInvoker)delegate { checkRow.Desc = UpdateText(r); Relayout(); }); }
+                    catch (Exception) { }
+                });
+            });
+            FlatButton bNews = SmallButton("Update", delegate
+            {
+                UpdateInfo r = Updater.Last;
+                if (r == null || !r.Newer) { checkRow.Desc = "There is no newer version to show. Press Check now."; Relayout(); return; }
+                using (UpdateDialog d = new UpdateDialog(theme, r)) d.ShowDialog(this);
+            });
+            l.Add(Bind("updatecheck", new SettingRow(Glyphs3.Network, "Check for updates", null, checkUpdates)));
+            l.Add(Bind("updateinstall", new SettingRow(Glyphs3.Play, "Install updates from PxeVice", null, installUpdates)));
+            checkRow = new SettingRow(Glyphs.Info, "Version", "Version " + Cli.Version + ". " + LastCheckText(), new ButtonStrip(bNow, bNews));
+            l.Add(Bind("version", checkRow));
+        }
+    }
+}

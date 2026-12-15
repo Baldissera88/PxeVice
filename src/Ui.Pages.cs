@@ -642,6 +642,19 @@ namespace PxeVice
         readonly List<Control> items = new List<Control>();
         protected readonly FlatButton bClose = new FlatButton("Close", null);
 
+        // True when the page is shown inside the main window instead of in a window of its own. Filled in with the embedded pages.
+        public bool Embedded;
+
+        // Shows the page inside host. Filled in with the embedded pages.
+        public void EmbedIn(Control host)
+        {
+        }
+
+        // Raised when the page asks to be left. Filled in with the embedded pages.
+        #pragma warning disable 67
+        public event EventHandler LeaveRequested;
+        #pragma warning restore 67
+
         public PageForm(string title, Theme t)
         {
             theme = t;
