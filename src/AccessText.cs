@@ -2,7 +2,7 @@ namespace PxeVice
 {
     using System;
 
-    // What a screen reader says for controls TrackVice paints itself, and how the arrow keys move in them.
+    // What a screen reader says for controls PxeVice paints itself, and how the arrow keys move in them.
     public static class AccessText
     {
         // The name of a button that shows only an icon, from its tooltip: the part before a colon or a bracket.

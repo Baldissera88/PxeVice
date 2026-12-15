@@ -32,8 +32,8 @@ namespace PxeVice
 
         public static readonly PolicyDef[] All =
         {
-            Def(Updater.PolicyCheck, "updatecheck", "REG_DWORD", "2.0", "1", "0"),
-            Def(Updater.PolicyInstall, "updateinstall", "REG_DWORD", "2.0", "1", "0"),
+            Def(Updater.PolicyCheck, "updatecheck", "REG_DWORD", "1.5", "1", "0"),
+            Def(Updater.PolicyInstall, "updateinstall", "REG_DWORD", "1.5", "1", "0"),
             Def(LayoutChoice.PolicyValue, "layout", "REG_SZ", "3.0", "Classic", "New"),
             Def("DisableUsageData", "usagedata", "REG_DWORD", "3.0", "1", "0"),
             Def(PxePolicy.ReadOnlyName, "", "REG_DWORD", "2.0", "1", "0"),

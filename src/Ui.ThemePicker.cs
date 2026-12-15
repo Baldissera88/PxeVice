@@ -25,6 +25,20 @@ namespace PxeVice
             Height = Dpi.S(6) + rows * TileH();
         }
 
+        // A screen reader hears the themes as radio buttons, the chosen one checked.
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            PaintedAccessible a = new PaintedAccessible(this, AccessibleRole.List);
+            a.ItemRole = AccessibleRole.RadioButton;
+            a.Count = delegate { return names.Length; };
+            a.ItemName = delegate (int i) { return names[i]; };
+            a.ItemBounds = TileRect;
+            a.ItemSelected = delegate (int i) { return i == sel; };
+            a.Pick = delegate (int i) { Selected = i; };
+            a.ValueText = delegate { return names[sel]; };
+            return a;
+        }
+
         static int TileW() { return Dpi.S(108); }
         static int TileH() { return Dpi.S(34); }
 
@@ -46,6 +60,7 @@ namespace PxeVice
                 if (value < 0 || value >= names.Length || value == sel) return;
                 sel = value;
                 Invalidate();
+                if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
                 if (Changed != null) Changed(this, EventArgs.Empty);
             }
         }
@@ -86,7 +101,7 @@ namespace PxeVice
         protected override bool IsInputKey(Keys keyData)
         {
             Keys k = keyData & Keys.KeyCode;
-            return k == Keys.Left || k == Keys.Right || k == Keys.Up || k == Keys.Down || base.IsInputKey(keyData);
+            return k == Keys.Left || k == Keys.Right || k == Keys.Up || k == Keys.Down || k == Keys.Home || k == Keys.End || base.IsInputKey(keyData);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
@@ -96,6 +111,8 @@ namespace PxeVice
             else if (e.KeyCode == Keys.Right) to = sel + 1;
             else if (e.KeyCode == Keys.Up) to = sel - PerRow;
             else if (e.KeyCode == Keys.Down) to = sel + PerRow;
+            else if (e.KeyCode == Keys.Home) to = KeyNav.Step(names.Length, sel, NavKey.First, false);
+            else if (e.KeyCode == Keys.End) to = KeyNav.Step(names.Length, sel, NavKey.Last, false);
             if (to != sel)
             {
                 Selected = Math.Max(0, Math.Min(names.Length - 1, to));
