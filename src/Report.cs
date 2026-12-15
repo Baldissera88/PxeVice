@@ -111,11 +111,38 @@ footer{margin-top:40px;color:var(--text3);font-size:12px}
             b.Append("<div><div class=\"k\">").Append(H(k)).Append("</div><div class=\"").Append(mono ? "v" : "t").Append("\">").Append(H(v)).Append("</div></div>");
         }
 
-        static string Csv(string s)
+        // One CSV field. A cell that starts with = + - @ tab or CR gets a leading apostrophe, so Excel does not read it as a formula.
+        // It is quoted when it holds a comma, a semicolon, a quote or a line break.
+        public static string CsvField(string s)
         {
-            s = s ?? "";
+            if (string.IsNullOrEmpty(s)) return "";
+            char first = s[0];
+            if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') s = "'" + s;
             if (s.IndexOfAny(new char[] { ',', '"', '\r', '\n', ';' }) < 0) return s;
             return "\"" + s.Replace("\"", "\"\"") + "\"";
+        }
+
+        static string Csv(string s)
+        {
+            return CsvField(s);
+        }
+
+        // The machines on the list, one row each.
+        public static string MachinesCsv(IList<Machine> machines, DateTime nowUtc)
+        {
+            StringBuilder b = new StringBuilder();
+            b.Append("Name,Kind,MAC addresses,SMBIOS GUID,Last PXE boot,Result,Flags,Unknown records,Deployment\r\n");
+            if (machines == null) return b.ToString();
+            foreach (Machine m in machines)
+            {
+                PxeRequest last = m.LastRequest;
+                int unknown = 0;
+                foreach (DeviceRecord d in m.Devices) if (d.IsUnknownRecord) unknown++;
+                b.Append(Csv(m.Name)).Append(',').Append(Csv(m.Kind)).Append(',').Append(Csv(string.Join(" ", m.AllMacs.ToArray()))).Append(',').Append(Csv(m.SmbiosGuid)).Append(',');
+                b.Append(Csv(Txt.Local(last != null && last.Utc.HasValue ? last.Utc : m.LastPxeUtc))).Append(',').Append(Csv(last == null ? "" : last.Served ? "Offered " + m.DeploymentText(last.OfferId) : last.Result)).Append(',');
+                b.Append(m.Flags.Count.ToString(CultureInfo.InvariantCulture)).Append(',').Append(unknown.ToString(CultureInfo.InvariantCulture)).Append(',').Append(Csv(m.Deployments)).Append("\r\n");
+            }
+            return b.ToString();
         }
 
         public static string RequestsCsv(IList<PxeRequest> requests, Dictionary<string, string> names)
