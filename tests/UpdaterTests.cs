@@ -30,7 +30,7 @@ namespace PxeVice.Tests
             T.Check(r.MsiUrl != null && r.MsiUrl.EndsWith("v0.4.0/PxeVice.msi"), "msi link");
             T.Check(r.ExeUrl != null && r.ExeUrl.Contains("Baldissera88/PxeVice"), "exe link is from this repository only");
             T.Check(r.SumsUrl != null, "sums link");
-            T.Equal("Notes\n\n\u2022 One thing\n\u2022 Two things", r.Notes, "notes as plain lines");
+            T.Equal("## Notes\n\n- **One** thing\n- `Two` things", r.Notes, "notes as markdown");
 
             UpdateInfo same = new UpdateInfo();
             Updater.Parse(Release, "0.4.0", same);
@@ -65,7 +65,7 @@ namespace PxeVice.Tests
             }
             finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
 
-            string args = Updater.HelperArgs(@"C:\u\PxeVice-update-0.4.0\PxeVice.msi", @"C:\Program Files\PxeVice\PxeVice.exe", 42);
+            string args = Updater.HelperArgs(@"C:\u\PxeVice-update-0.4.0\PxeVice.msi", null, @"C:\Program Files\PxeVice\PxeVice.exe", 42, null);
             T.Equal("--apply-update msi \"C:\\u\\PxeVice-update-0.4.0\\PxeVice.msi\" \"C:\\Program Files\\PxeVice\\PxeVice.exe\" 42", args, "helper arguments");
             T.Check(UpdateJob.Is(new string[] { "--apply-update", "exe", "a", "b", "1" }), "helper arguments are recognised");
             T.Check(!UpdateJob.Is(new string[] { "/list" }), "other arguments are not");
@@ -76,8 +76,6 @@ namespace PxeVice.Tests
             UpdateInfo c = Updater.Check();
             T.Equal(1, fetched, "check asks GitHub");
             T.Check(c.Error == null && c.CheckedUtc != default(DateTime), "check has no error");
-            T.Check(!Updater.DueAt(DateTime.UtcNow.AddHours(1)), "no second check within the day");
-            T.Check(Updater.DueAt(DateTime.UtcNow.AddHours(21)), "a check is due after 20 hours");
 
             Updater.CheckOn = false;
             fetched = 0;

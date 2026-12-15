@@ -25,8 +25,14 @@ namespace PxeVice
                 using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) Dpi.Scale = Math.Max(1f, g.DpiX / 96f);
             }
             catch (Exception) { }
+            Fonts.Init();
             UpdateJob job = new UpdateJob(args);
-            Application.Run(new UpdateWindow(job));
+            Theme t = Theme.Named(Program.ThemeOverride ?? Theme.SavedName());
+            using (UpdaterForm f = new UpdaterForm(job.Version, t, false, job.Msi))
+            {
+                f.Shown += delegate { System.Threading.ThreadPool.QueueUserWorkItem(delegate { job.Run(f); }); };
+                Application.Run(f);
+            }
             return job.Result;
         }
     }
