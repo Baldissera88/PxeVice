@@ -29,10 +29,20 @@ namespace PxeVice
             {
                 UpdateInfo r = Updater.Last;
                 if (r == null || !r.Newer) { checkRow.Desc = "There is no newer version to show. Press Check now."; Relayout(); return; }
-                using (UpdateDialog d = new UpdateDialog(theme, r)) d.ShowDialog(this);
+                if (!UpdateHost.Choose(this, theme, r) || UpdateHost.Install == null) return;
+                // The question was answered here: PxeVice asks nothing more and starts once Settings has closed.
+                UpdateInfo go = r;
+                if (Embedded) UpdateHost.Install(go);
+                else
+                {
+                    FormClosed += delegate { UpdateHost.Install(go); };
+                    Close();
+                }
             });
+            FlatButton bShow = SmallButton("Show", delegate { UpdateHost.ShowNotes(this, theme); });
             l.Add(Bind("updatecheck", new SettingRow(Glyphs3.Network, "Check for updates", null, checkUpdates)));
             l.Add(Bind("updateinstall", new SettingRow(Glyphs3.Play, "Install updates from PxeVice", null, installUpdates)));
+            l.Add(Bind("whatsnew", new SettingRow(Glyphs3.History, "What's new", null, new ButtonStrip(bShow))));
             checkRow = new SettingRow(Glyphs.Info, "Version", "Version " + Cli.Version + ". " + LastCheckText(), new ButtonStrip(bNow, bNews));
             l.Add(Bind("version", checkRow));
         }

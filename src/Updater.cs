@@ -24,8 +24,72 @@ namespace PxeVice
         public string SumsUrl;
         // The SHA-256 GitHub gives for a file of the release, in lower case, when it does. Used when the release has no SHA256SUMS.txt.
         public string MsiDigest, ExeDigest;
+        // The release notes as markdown, without the "Verify this download" part.
         public string Notes;
         public DateTime CheckedUtc;
+    }
+
+    // The steps of an update, in the order the window shows them.
+    public enum UpdateStep
+    {
+        Downloading, Checking, Closing, Installing, Starting
+    }
+
+    // What the person picks when an update did not work.
+    public enum UpdateChoice
+    {
+        Retry, ReleasePage, Close
+    }
+
+    // The words of the update window, one line for each step.
+    public static class UpdateSteps
+    {
+        public const int Count = 5;
+
+        public static int Number(UpdateStep s)
+        {
+            return (int)s + 1;
+        }
+
+        public static string Text(UpdateStep s, string version, bool msi)
+        {
+            string v = string.IsNullOrEmpty(version) ? "" : " " + version;
+            switch (s)
+            {
+                case UpdateStep.Downloading: return "Downloading PxeVice" + v + "\u2026";
+                case UpdateStep.Checking: return "Checking the download against the release's checksums\u2026";
+                case UpdateStep.Closing: return "Closing PxeVice\u2026";
+                case UpdateStep.Installing: return msi ? "Installing PxeVice" + v + ". Windows asks for administrator rights." : "Replacing PxeVice.exe\u2026";
+                default: return "Starting PxeVice again\u2026";
+            }
+        }
+
+        // The short name of a step, for the list in the update window.
+        public static string Name(UpdateStep s)
+        {
+            switch (s)
+            {
+                case UpdateStep.Downloading: return "Download";
+                case UpdateStep.Checking: return "Check the download";
+                case UpdateStep.Closing: return "Close PxeVice";
+                case UpdateStep.Installing: return "Install";
+                default: return "Start PxeVice again";
+            }
+        }
+
+        public static string Counter(UpdateStep s)
+        {
+            return "Step " + Number(s) + " of " + Count;
+        }
+    }
+
+    // What the update window shows while an update runs. The window is PxeVice's own: Windows Installer shows none.
+    public interface IUpdateProgress
+    {
+        void Step(UpdateStep step, string text);
+        // Shows what went wrong and waits for the choice. Called on the worker thread.
+        UpdateChoice Failed(string message, string logPath);
+        void Finish();
     }
 
     // Checks the GitHub releases of PxeVice for a newer version, and can install it.
@@ -43,6 +107,12 @@ namespace PxeVice
         public const string PolicyCheck = "DisableUpdateCheck";
         public const string PolicyInstall = "DisableUpdateInstall";
         public const string FolderPrefix = "PxeVice-update-";
+        // The version an install was started for, kept until PxeVice opens again.
+        public const string ExpectedPref = "UpdateExpected";
+
+        // The first check comes this long after the window is shown, then one every CheckEvery while PxeVice stays open.
+        public static readonly TimeSpan FirstCheckAfter = TimeSpan.FromSeconds(8);
+        public static readonly TimeSpan CheckEvery = TimeSpan.FromHours(6);
 
         // Where the settings are kept. Replaced in the tests.
         public static Func<string, string> GetPref = delegate (string name) { return Prefs.Get(name, null); };
@@ -51,6 +121,11 @@ namespace PxeVice
         public static Func<string, bool> Policy = ReadPolicy;
         // Reads a URL as text. Replaced in the tests.
         public static Func<string, string> Fetch = FetchText;
+        // Writes a URL to a new file: url, path, progress (bytes so far, whole size or 0), cancelled. Replaced in the tests.
+        public static Action<string, string, Action<long, long>, Func<bool>> Downloader = DownloadFile;
+        // What the device says against a check or an install now (SYSTEM, Windows PE, setup, a task sequence, a screenshot run):
+        // null when nothing does. The window sets these; the command line and the tests leave them empty.
+        public static Func<string> CheckGate, InstallGate;
 
         // The result of the last check in this run, or null.
         public static UpdateInfo Last;
@@ -75,6 +150,12 @@ namespace PxeVice
             catch (Exception) { return false; }
         }
 
+        static string Gated(Func<string> gate)
+        {
+            try { return gate == null ? null : gate(); }
+            catch (Exception) { return null; }
+        }
+
         // Null when PxeVice may ask GitHub, otherwise why not.
         public static string CheckBlocked
         {
@@ -82,7 +163,7 @@ namespace PxeVice
             {
                 if (Policy(PolicyCheck)) return "Your organization has turned off the update check with the policy value " + PolicyCheck + ".";
                 if (GetPref("UpdateCheck") == "0") return "The update check is turned off in Settings.";
-                return null;
+                return Gated(CheckGate);
             }
         }
 
@@ -94,7 +175,7 @@ namespace PxeVice
                 if (Policy(PolicyCheck)) return "Your organization has turned off the update check with the policy value " + PolicyCheck + ".";
                 if (Policy(PolicyInstall)) return "Your organization has turned off installing updates with the policy value " + PolicyInstall + ".";
                 if (GetPref("UpdateInstall") != "1") return "Installing updates from PxeVice is turned off in Settings.";
-                return null;
+                return Gated(InstallGate);
             }
         }
 
@@ -122,13 +203,6 @@ namespace PxeVice
             }
         }
 
-        // At most once a day. 20 hours, so a start at about the same time each day still checks.
-        public static bool DueAt(DateTime nowUtc)
-        {
-            DateTime? last = LastChecked;
-            return last == null || last.Value > nowUtc || nowUtc - last.Value > TimeSpan.FromHours(20);
-        }
-
         public static void CheckAsync(Action<UpdateInfo> done)
         {
             ThreadPool.QueueUserWorkItem(delegate
@@ -147,7 +221,8 @@ namespace PxeVice
             {
                 Parse(Fetch(ApiUrl), Current, r);
                 r.CheckedUtc = DateTime.UtcNow;
-                SetPref("UpdateChecked", r.CheckedUtc.Ticks.ToString(CultureInfo.InvariantCulture));
+                if (StillPublishing(r)) return r;
+                if (r.Error == null) SetPref("UpdateChecked", r.CheckedUtc.Ticks.ToString(CultureInfo.InvariantCulture));
                 Last = r;
             }
             catch (WebException ex)
@@ -159,12 +234,26 @@ namespace PxeVice
             return r;
         }
 
+        // A new release whose files are not attached yet: GitHub Actions adds them a few minutes after it is published. It is not
+        // offered as a download then, and the check is not counted, so the next check asks again.
+        public static bool StillPublishing(UpdateInfo r)
+        {
+            if (r == null || !r.Newer || r.SumsUrl != null || r.MsiDigest != null || r.ExeDigest != null) return false;
+            r.Newer = false;
+            r.Error = "PxeVice " + r.Latest + " is being published. Its files are added a few minutes after the release; check again then.";
+            return true;
+        }
+
         static readonly Regex RxTag = new Regex("\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
         static readonly Regex RxUrl = new Regex("\"html_url\"\\s*:\\s*\"(https://github\\.com/" + Regex.Escape(Repo) + "/releases/tag/[^\"]+)\"", RegexOptions.IgnoreCase);
         static readonly Regex RxPre = new Regex("\"prerelease\"\\s*:\\s*true");
         static readonly Regex RxDraft = new Regex("\"draft\"\\s*:\\s*true");
         static readonly Regex RxDigest = new Regex("\"digest\"\\s*:\\s*\"sha256:([0-9a-fA-F]{64})\"");
         static readonly Regex RxBody = new Regex("\"body\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+        static readonly Regex RxTagPart = new Regex("\\A[A-Za-z0-9][A-Za-z0-9._+-]{0,63}\\z", RegexOptions.CultureInvariant);
+
+        // The most of the release notes that is kept.
+        public const int MaxNotes = 60000;
 
         // Reads a reply of releases/latest. Only files of this repository's own releases are taken.
         public static void Parse(string json, string current, UpdateInfo r)
@@ -175,24 +264,31 @@ namespace PxeVice
             r.Latest = tag.Groups[1].Value.Trim().TrimStart('v', 'V');
             Match url = RxUrl.Match(json);
             r.Url = url.Success ? url.Groups[1].Value : ReleasesUrl;
+            // releases/latest skips pre-releases and drafts; a tag like 3.1.0-beta is not offered either.
             r.Prerelease = RxPre.IsMatch(json) || RxDraft.IsMatch(json) || r.Latest.IndexOf('-') >= 0;
             r.Newer = !r.Prerelease && IsNewer(r.Latest, current);
-            Regex files = new Regex("\"browser_download_url\"\\s*:\\s*\"(https://github\\.com/" + Regex.Escape(Repo) + "/releases/download/[^\"/]+/(" + Regex.Escape(MsiName) + "|" + Regex.Escape(ExeName) + "|" + Regex.Escape(SumsName) + "))\"", RegexOptions.IgnoreCase);
+            Regex files = new Regex("\"browser_download_url\"\\s*:\\s*\"(https://github\\.com/" + Regex.Escape(Repo) + "/releases/download/([^\"/]+)/(" + Regex.Escape(MsiName) + "|" + Regex.Escape(ExeName) + "|" + Regex.Escape(SumsName) + "))\"", RegexOptions.IgnoreCase);
             int after = 0;
             foreach (Match m in files.Matches(json))
             {
-                string name = m.Groups[2].Value;
                 string digest = null;
                 foreach (Match d in RxDigest.Matches(json.Substring(after, m.Index - after))) digest = d.Groups[1].Value.ToLowerInvariant();
                 after = m.Index + m.Length;
-                if (string.Equals(name, MsiName, StringComparison.OrdinalIgnoreCase) && r.MsiDigest == null) r.MsiDigest = digest;
-                else if (string.Equals(name, ExeName, StringComparison.OrdinalIgnoreCase) && r.ExeDigest == null) r.ExeDigest = digest;
-                if (string.Equals(name, MsiName, StringComparison.OrdinalIgnoreCase) && r.MsiUrl == null) r.MsiUrl = m.Groups[1].Value;
-                else if (string.Equals(name, ExeName, StringComparison.OrdinalIgnoreCase) && r.ExeUrl == null) r.ExeUrl = m.Groups[1].Value;
+                // A plain tag in the address (no "..", "%" or spaces), so a changed answer cannot point an update elsewhere.
+                string tagPart = m.Groups[2].Value;
+                if (!RxTagPart.IsMatch(tagPart) || tagPart.IndexOf("..", StringComparison.Ordinal) >= 0) continue;
+                string name = m.Groups[3].Value;
+                if (string.Equals(name, MsiName, StringComparison.OrdinalIgnoreCase) && r.MsiUrl == null) { r.MsiUrl = m.Groups[1].Value; r.MsiDigest = digest; }
+                else if (string.Equals(name, ExeName, StringComparison.OrdinalIgnoreCase) && r.ExeUrl == null) { r.ExeUrl = m.Groups[1].Value; r.ExeDigest = digest; }
                 else if (string.Equals(name, SumsName, StringComparison.OrdinalIgnoreCase) && r.SumsUrl == null) r.SumsUrl = m.Groups[1].Value;
             }
             Match body = RxBody.Match(json);
-            if (body.Success) r.Notes = NotesText(JsonString(body.Groups[1].Value));
+            if (body.Success)
+            {
+                string notes = ReleaseNotes.FromRelease(JsonString(body.Groups[1].Value));
+                if (notes != null && notes.Length > MaxNotes) notes = notes.Substring(0, MaxNotes);
+                r.Notes = notes;
+            }
         }
 
         static bool TryVersion(string s, out int[] parts)
@@ -215,6 +311,14 @@ namespace PxeVice
             return false;
         }
 
+        // True when both are the same version (a 4th part is not looked at). False for text that is no version.
+        public static bool SameVersion(string a, string b)
+        {
+            int[] x, y;
+            if (!TryVersion(a, out x) || !TryVersion(b, out y)) return false;
+            return x[0] == y[0] && x[1] == y[1] && x[2] == y[2];
+        }
+
         public static string JsonString(string s)
         {
             StringBuilder sb = new StringBuilder(s.Length);
@@ -229,6 +333,8 @@ namespace PxeVice
                     case 'n': sb.Append('\n'); break;
                     case 'r': sb.Append('\r'); break;
                     case 't': sb.Append('\t'); break;
+                    case 'b': sb.Append('\b'); break;
+                    case 'f': sb.Append('\f'); break;
                     case 'u':
                         if (i + 4 < s.Length && int.TryParse(s.Substring(i + 1, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out code))
                         {
@@ -243,71 +349,128 @@ namespace PxeVice
             return sb.ToString();
         }
 
-        // The release notes as plain lines.
-        public static string NotesText(string md)
+        // After an install, at the next start: what to say when PxeVice is still older than the version that was installed. Null when
+        // it is that version or newer, or when no install was started. The usual cause is a release that holds the files of an older
+        // version: the checksums match, so nothing else notices.
+        public static string NotInstalled(string expected, string running)
         {
-            StringBuilder sb = new StringBuilder();
-            foreach (string raw in (md ?? "").Replace("\r\n", "\n").Split('\n'))
-            {
-                string line = raw.TrimEnd();
-                if (line.StartsWith("|")) continue;
-                line = line.Replace("**", "").Replace("`", "");
-                if (line.StartsWith("#")) line = line.TrimStart('#').Trim();
-                if (line.StartsWith("- ") || line.StartsWith("* ")) line = "• " + line.Substring(2);
-                if (line.Length == 0 && (sb.Length == 0 || sb.ToString().EndsWith("\n\n"))) continue;
-                sb.Append(line).Append('\n');
-            }
-            return sb.ToString().Trim();
+            if (string.IsNullOrEmpty(expected) || string.IsNullOrEmpty(running)) return null;
+            if (!IsNewer(expected, running)) return null;
+            return "PxeVice " + expected + " was installed, but this is still PxeVice " + running + ".\r\n\r\n"
+                + "Most likely the release " + expected + " on GitHub holds the files of an older version: PxeVice.msi, PxeVice.exe and SHA256SUMS.txt belong together, so the check of the download finds nothing wrong. "
+                + "It can also be that the installer was stopped, or that this PxeVice is not the installed one.";
+        }
+
+        // ---------- the way to GitHub ----------
+
+        public const long MaxDownload = 256L * 1024 * 1024;
+        public const long MaxText = 16L * 1024 * 1024;
+        public const int MaxRedirects = 5;
+
+        // Only https to GitHub's own hosts, on the default port and without a user name: the API, the release pages and the
+        // storage the release files are redirected to.
+        public static bool AllowedUrl(string url)
+        {
+            Uri u;
+            // Some runtimes throw from TryCreate on odd text instead of saying no.
+            try { if (string.IsNullOrEmpty(url) || !Uri.TryCreate(url, UriKind.Absolute, out u)) return false; }
+            catch (Exception) { return false; }
+            if (u.Scheme != Uri.UriSchemeHttps || !u.IsDefaultPort || !string.IsNullOrEmpty(u.UserInfo) || u.HostNameType != UriHostNameType.Dns) return false;
+            string h = u.Host.ToLowerInvariant();
+            return h == "github.com" || h == "api.github.com" || h.EndsWith(".githubusercontent.com", StringComparison.Ordinal);
+        }
+
+        // Where a redirect from url leads, checked like the first address. Throws when it leads anywhere else.
+        public static string NextUrl(string url, string location)
+        {
+            if (string.IsNullOrEmpty(location)) throw new WebException("GitHub sent a redirect without an address.");
+            Uri next;
+            if (!Uri.TryCreate(new Uri(url), location.Trim(), out next)) throw new WebException("GitHub sent a redirect PxeVice cannot read.");
+            string s = next.AbsoluteUri;
+            if (!AllowedUrl(s)) throw new WebException("A download from GitHub was sent to " + next.Scheme + "://" + next.Host + ", which PxeVice does not trust, so it stopped.");
+            return s;
         }
 
         static HttpWebRequest Request(string url, int timeout)
         {
+            if (!AllowedUrl(url)) throw new WebException("PxeVice downloads only over https from GitHub.");
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
             req.UserAgent = "PxeVice/" + Current;
             req.Timeout = timeout;
             req.ReadWriteTimeout = timeout;
-            req.AllowAutoRedirect = true;
+            // Redirects are followed by Open, so that each address is checked before it is asked.
+            req.AllowAutoRedirect = false;
             IWebProxy proxy = WebRequest.GetSystemWebProxy();
             if (proxy != null) proxy.Credentials = CredentialCache.DefaultNetworkCredentials;
             req.Proxy = proxy;
             return req;
         }
 
-        static string FetchText(string url)
+        // Asks url and follows at most MaxRedirects redirects, each to an allowed address only.
+        static WebResponse Open(string url, int timeout, string accept)
         {
-            HttpWebRequest req = Request(url, 10000);
-            req.Accept = "application/vnd.github+json";
-            using (WebResponse resp = req.GetResponse())
-            using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
-                return sr.ReadToEnd();
+            for (int hop = 0; hop <= MaxRedirects; hop++)
+            {
+                HttpWebRequest req = Request(url, timeout);
+                if (accept != null) req.Accept = accept;
+                HttpWebResponse resp = (HttpWebResponse)req.GetResponse();
+                int code = (int)resp.StatusCode;
+                if (code < 300 || code > 399) return resp;
+                string location = resp.Headers["Location"];
+                resp.Close();
+                url = NextUrl(url, location);
+            }
+            throw new WebException("GitHub sent too many redirects.");
         }
 
-        const long MaxDownload = 128L * 1024 * 1024;
-
-        static void Download(string url, string path, Action<int> progress)
+        static string FetchText(string url)
         {
-            HttpWebRequest req = Request(url, 60000);
-            bool ok = false;
+            using (WebResponse resp = Open(url, 10000, "application/vnd.github+json"))
+            using (Stream s = resp.GetResponseStream())
+                return ReadText(s, MaxText);
+        }
+
+        // Reads UTF-8 text up to max bytes; a longer reply is refused rather than held in memory.
+        public static string ReadText(Stream s, long max)
+        {
+            using (MemoryStream ms = new MemoryStream())
+            {
+                byte[] buf = new byte[81920];
+                int n;
+                while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                {
+                    if (ms.Length + n > max) throw new IOException("The reply from GitHub is larger than expected.");
+                    ms.Write(buf, 0, n);
+                }
+                return new UTF8Encoding(false).GetString(ms.GetBuffer(), 0, (int)ms.Length);
+            }
+        }
+
+        // Writes the file to a new path. A part file is removed when the download fails or is cancelled.
+        static void DownloadFile(string url, string path, Action<long, long> progress, Func<bool> cancelled)
+        {
+            bool ok = false, created = false;
             try
             {
-                using (WebResponse resp = req.GetResponse())
+                using (WebResponse resp = Open(url, 60000, null))
                 using (Stream src = resp.GetResponseStream())
-                using (FileStream dst = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
-                    long length = resp.ContentLength > 0 ? resp.ContentLength : 0;
-                    byte[] buf = new byte[81920];
-                    int n, last = -1;
-                    long total = 0;
-                    while ((n = src.Read(buf, 0, buf.Length)) > 0)
+                    if (resp.ContentLength > MaxDownload) throw new IOException("The download is larger than expected.");
+                    using (FileStream dst = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                     {
-                        dst.Write(buf, 0, n);
-                        total += n;
-                        if (total > MaxDownload) throw new IOException("The download is larger than expected.");
-                        if (progress != null && length > 0)
+                        created = true;
+                        long length = resp.ContentLength > 0 ? resp.ContentLength : 0;
+                        byte[] buf = new byte[81920];
+                        int n;
+                        long total = 0;
+                        while ((n = src.Read(buf, 0, buf.Length)) > 0)
                         {
-                            int pct = (int)Math.Min(100, total * 100 / length);
-                            if (pct != last) { last = pct; progress(pct); }
+                            if (cancelled != null && cancelled()) throw new OperationCanceledException("The download was cancelled.");
+                            dst.Write(buf, 0, n);
+                            total += n;
+                            if (total > MaxDownload) throw new IOException("The download is larger than expected.");
+                            if (progress != null) progress(total, length);
                         }
                     }
                 }
@@ -315,9 +478,23 @@ namespace PxeVice
             }
             finally
             {
-                if (!ok) try { File.Delete(path); } catch (Exception) { }
+                // Only a file this download made is removed, never one that was there before.
+                if (!ok && created) try { File.Delete(path); } catch (Exception) { }
             }
         }
+
+        static void Download(string url, string path, Action<int> progress, Func<bool> cancelled)
+        {
+            int last = -1;
+            Downloader(url, path, delegate (long done, long length)
+            {
+                if (progress == null || length <= 0) return;
+                int pct = (int)Math.Min(100, done * 100 / length);
+                if (pct != last) { last = pct; progress(pct); }
+            }, cancelled);
+        }
+
+        // ---------- checking the download ----------
 
         // The hash SHA256SUMS.txt gives for file, in lower case, or null. Lines are "<hash>  <file>" as sha256sum writes them.
         public static string ExpectedHash(string sums, string file)
@@ -333,6 +510,9 @@ namespace PxeVice
             return null;
         }
 
+        // SHA256SUMS.txt lists a few files in a few hundred bytes. A larger one is not read.
+        public const long MaxSums = 64 * 1024;
+
         static bool IsHex(string s)
         {
             foreach (char c in s)
@@ -342,7 +522,7 @@ namespace PxeVice
 
         public static string FileHash(string path)
         {
-            using (FileStream fs = File.OpenRead(path))
+            using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
             using (SHA256 sha = SHA256.Create())
             {
                 byte[] h = sha.ComputeHash(fs);
@@ -358,6 +538,32 @@ namespace PxeVice
             string want = ExpectedHash(sums, name);
             return want != null && File.Exists(file) && FileHash(file) == want;
         }
+
+        // Opens the file so that it cannot be changed while it is used, after checking it still has the hash it was checked
+        // against when it was downloaded. The folder is the user's, so anything running as the user could otherwise swap it
+        // before Windows asks for administrator rights to install it.
+        public static FileStream OpenChecked(string file, string hash)
+        {
+            if (hash == null || hash.Length != 64 || !IsHex(hash)) throw new InvalidOperationException("The update has no checksum to check it against, so it was not installed.");
+            FileStream fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+            try
+            {
+                StringBuilder sb = new StringBuilder(64);
+                using (SHA256 h = SHA256.Create())
+                    foreach (byte x in h.ComputeHash(fs)) sb.Append(x.ToString("x2", CultureInfo.InvariantCulture));
+                if (!string.Equals(sb.ToString(), hash, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("The downloaded " + Path.GetFileName(file) + " was changed after it was checked, so it was not installed.");
+                fs.Position = 0;
+                return fs;
+            }
+            catch
+            {
+                fs.Dispose();
+                throw;
+            }
+        }
+
+        // ---------- the work folder ----------
 
         // A folder only this user can write: under %LOCALAPPDATA%, made new for each download.
         public static string UpdatesRoot
@@ -431,53 +637,111 @@ namespace PxeVice
             return WhyNotInstall(r, installed) == null;
         }
 
-        // Downloads SHA256SUMS.txt and the MSI or exe to a new folder and checks the hash. Returns the checked file.
-        public static string Prepare(UpdateInfo r, bool installed, Action<int> progress)
+        // Downloads SHA256SUMS.txt and the MSI or exe to a new folder and checks the hash. Returns the checked file and gives the
+        // hash it was checked against, for the helper to check it again before it installs. report gets the step and the percent
+        // of the download (-1 when there is none). cancelled is asked while the file comes in.
+        public static string Prepare(UpdateInfo r, bool installed, Action<UpdateStep, int> report, Func<bool> cancelled, out string hash)
         {
-            string blocked = InstallBlocked;
-            if (blocked != null) throw new InvalidOperationException(blocked);
+            hash = null;
+            string why = WhyNotInstall(r, installed);
+            if (why != null) throw new InvalidOperationException(why + (r != null && r.Newer ? " Download it from the release page." : ""));
             string url = installed ? r.MsiUrl : r.ExeUrl;
             string name = installed ? MsiName : ExeName;
-            string why = WhyNotInstall(r, installed);
-            if (why != null) throw new InvalidOperationException(why + " Download it from the release page.");
             string dir = NewWorkFolder(UpdatesRoot, r.Latest);
             string file = Path.Combine(dir, name);
+            if (report != null) report(UpdateStep.Downloading, 0);
             // SHA256SUMS.txt from the release first; the checksum GitHub gives for the file when the release has none.
             string want = null;
             if (r.SumsUrl != null)
             {
                 string sumsPath = Path.Combine(dir, SumsName);
-                Download(r.SumsUrl, sumsPath, null);
-                want = ExpectedHash(File.ReadAllText(sumsPath), name);
+                Download(r.SumsUrl, sumsPath, null, cancelled);
+                string sums;
+                using (FileStream fs = new FileStream(sumsPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    if (fs.Length > MaxSums) throw new InvalidOperationException(SumsName + " in the release is larger than expected, so nothing was installed.");
+                    using (StreamReader sr = new StreamReader(fs, new UTF8Encoding(false), true)) sums = sr.ReadToEnd();
+                }
+                want = ExpectedHash(sums, name);
             }
             if (want == null) want = installed ? r.MsiDigest : r.ExeDigest;
             if (want == null) throw new InvalidOperationException(SumsName + " in the release does not list " + name + ". Download it from the release page.");
-            Download(url, file, progress);
-            if (!File.Exists(file) || FileHash(file) != want.ToLowerInvariant())
+            want = want.ToLowerInvariant();
+            Download(url, file, delegate (int pct) { if (report != null) report(UpdateStep.Downloading, pct); }, cancelled);
+            if (report != null) report(UpdateStep.Checking, -1);
+            if (FileHash(file) != want)
             {
                 try { File.Delete(file); } catch (Exception) { }
                 throw new InvalidOperationException("The downloaded " + name + " does not match its checksum, so it was not installed. Try again later, or download it from the release page.");
             }
+            hash = want;
             return file;
         }
 
-        // The arguments for the helper: --apply-update msi|exe "<file>" "<target>" <pid>.
-        public static string HelperArgs(string file, string target, int pid)
+        // The arguments the new PxeVice starts with: the machine that was selected.
+        public static string[] ReopenArgs(string selectedMachine)
         {
-            bool msi = file.EndsWith(".msi", StringComparison.OrdinalIgnoreCase);
-            return "--apply-update " + (msi ? "msi" : "exe") + " \"" + file + "\" \"" + target + "\" " + pid.ToString(CultureInfo.InvariantCulture);
+            if (string.IsNullOrEmpty(selectedMachine)) return new string[0];
+            return new string[] { "--select", selectedMachine };
         }
 
-        // Starts a copy of this exe from the work folder as the helper. It closes PxeVice, installs and starts PxeVice again.
-        public static void Launch(string file, string exePath)
+        // The arguments for the helper: --apply-update msi|exe[:<sha256>] "<file>" "<target>" <pid> ["--select" "<machine>"].
+        // The helper is a copy of this same exe, so both ends always agree on this form. The form without a hash and without
+        // more arguments, which PxeVice 2.0 wrote, is still read.
+        public static string HelperArgs(string file, string hash, string target, int pid, string[] reopen)
         {
+            bool msi = file.EndsWith(".msi", StringComparison.OrdinalIgnoreCase);
+            StringBuilder a = new StringBuilder();
+            a.Append("--apply-update ").Append(msi ? "msi" : "exe");
+            if (hash != null && hash.Length == 64 && IsHex(hash)) a.Append(':').Append(hash.ToLowerInvariant());
+            a.Append(' ').Append(Quote(file));
+            a.Append(' ').Append(Quote(target));
+            a.Append(' ').Append(pid.ToString(CultureInfo.InvariantCulture));
+            if (reopen != null)
+                foreach (string p in reopen)
+                    if (!string.IsNullOrEmpty(p)) a.Append(' ').Append(Quote(p));
+            return a.ToString();
+        }
+
+        // A quoted argument. Backslashes at the end are doubled, so that "D:\\" reads as D:\ and not as an escaped quote.
+        public static string Quote(string s)
+        {
+            string v = (s ?? "").Replace("\"", "");
+            int tail = 0;
+            while (tail < v.Length && v[v.Length - 1 - tail] == '\\') tail++;
+            return "\"" + v + new string('\\', tail) + "\"";
+        }
+
+        public static bool HandedOff;
+
+        // Starts a copy of this exe from the work folder as the helper. It closes PxeVice, installs and starts it again.
+        // Returns the helper, so that the caller can wait until its window is up.
+        public static System.Diagnostics.Process Launch(string file, string hash, string[] reopen, string exePath)
+        {
+            bool msi = file.EndsWith(".msi", StringComparison.OrdinalIgnoreCase);
             string dir = Path.GetDirectoryName(file);
             string helper = Path.Combine(dir, "PxeVice-updater.exe");
             File.Copy(exePath, helper, true);
-            System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(helper, HelperArgs(file, exePath, System.Diagnostics.Process.GetCurrentProcess().Id));
+            System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(helper, HelperArgs(file, hash, exePath, System.Diagnostics.Process.GetCurrentProcess().Id, reopen));
             psi.UseShellExecute = false;
             psi.WorkingDirectory = dir;
-            System.Diagnostics.Process.Start(psi);
+            try
+            {
+                return System.Diagnostics.Process.Start(psi);
+            }
+            catch (Exception)
+            {
+                if (!msi) throw;
+                // Without the helper nothing holds the file while msiexec runs, so it is at least checked again first. There is no
+                // update window either, so Windows Installer shows its own progress (/passive), not nothing.
+                using (FileStream held = OpenChecked(file, hash)) { }
+                System.Diagnostics.ProcessStartInfo inst = new System.Diagnostics.ProcessStartInfo(
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe"),
+                    "/i " + Quote(file) + " /passive /norestart");
+                inst.UseShellExecute = true;
+                inst.Verb = "runas";
+                return System.Diagnostics.Process.Start(inst);
+            }
         }
 
         // Removes work folders of earlier updates, but not the one this copy runs from, nor one just made.
@@ -499,80 +763,139 @@ namespace PxeVice
         }
     }
 
-    // What the helper window shows while it works.
-    public interface IUpdateProgress
-    {
-        void Status(string text);
-        void Problem(string text);
-        void Finish();
-    }
-
-    // The helper started with --apply-update: waits for PxeVice to close, installs the MSI or replaces the exe, and starts PxeVice again.
+    // The helper started with --apply-update: closes PxeVice, installs the MSI or replaces the exe, and starts PxeVice again.
+    // What it does is shown in the update window, one step after the other.
     public sealed class UpdateJob
     {
-        readonly bool msi;
-        readonly string file, target;
-        readonly int pid;
-        public readonly string Version;
+        public readonly bool Msi;
+        public readonly string File, Target, Hash, Version;
+        public readonly int Pid;
+        public readonly string[] Reopen;
         public int Result = 1;
+
+        // Each of these can be replaced in the tests. They return what went wrong, or null.
+        public Func<string> Close, Install;
+        public Func<string> StartAgain;
+        public Action OpenReleasePage;
+        // Forgets the version the install was started for, so that the next start does not say it was installed.
+        public Action ForgetExpected;
 
         public UpdateJob(string[] args)
         {
-            msi = args[1] == "msi";
-            file = args[2];
-            target = args[3];
+            // "msi" or "exe", then ":" and the hash the file was checked against.
+            string kind = args[1] ?? "";
+            int colon = kind.IndexOf(':');
+            if (colon >= 0) { Hash = kind.Substring(colon + 1); kind = kind.Substring(0, colon); }
+            Msi = kind == "msi";
+            File = args[2];
+            Target = args[3];
+            int pid;
             int.TryParse(args[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out pid);
-            Version = Updater.FolderVersion(file);
+            Pid = pid;
+            // Only "--select <machine>" is passed on to the new PxeVice.
+            List<string> reopen = new List<string>();
+            for (int i = 5; i + 1 < args.Length; i += 2)
+            {
+                if (args[i] != "--select" || string.IsNullOrEmpty(args[i + 1])) break;
+                reopen.Add(args[i]);
+                reopen.Add(args[i + 1]);
+            }
+            Reopen = reopen.ToArray();
+            Version = Updater.FolderVersion(File);
+            Close = ClosePxeVice;
+            Install = delegate { return Msi ? InstallMsi() : ReplaceExe(); };
+            StartAgain = StartPxeVice;
+            OpenReleasePage = delegate { try { System.Diagnostics.Process.Start(Updater.ReleasesUrl); } catch (Exception) { } };
+            ForgetExpected = delegate { Updater.SetPref(Updater.ExpectedPref, null); };
         }
 
+        // True for the arguments of the helper: the new form with a hash, and the old one of PxeVice 2.0 without it.
         public static bool Is(string[] args)
         {
-            return args != null && args.Length >= 5 && args[0] == "--apply-update" && (args[1] == "msi" || args[1] == "exe");
+            if (args == null || args.Length < 5 || args[0] != "--apply-update") return false;
+            string k = args[1] ?? "";
+            int colon = k.IndexOf(':');
+            if (colon >= 0) k = k.Substring(0, colon);
+            return k == "msi" || k == "exe";
+        }
+
+        // Where Windows Installer writes its log.
+        public string LogPath
+        {
+            get { return Msi ? Path.Combine(Path.GetDirectoryName(File) ?? "", "install.log") : null; }
         }
 
         public void Run(IUpdateProgress ui)
         {
-            string problem = null;
-            try
+            ui.Step(UpdateStep.Closing, UpdateSteps.Text(UpdateStep.Closing, Version, Msi));
+            try { Close(); } catch (Exception) { }
+            string problem;
+            while (true)
             {
-                ui.Status("Waiting for PxeVice to close…");
-                System.Diagnostics.Process parent = null;
-                try { parent = System.Diagnostics.Process.GetProcessById(pid); } catch (Exception) { }
-                if (parent != null)
-                    using (parent)
-                    {
-                        bool gone = false;
-                        try { gone = parent.WaitForExit(15000); } catch (Exception) { gone = true; }
-                        if (!gone)
-                        {
-                            ui.Status("PxeVice is still open. Closing it…");
-                            CloseOrKill(parent);
-                        }
-                    }
-                if (msi)
-                {
-                    ui.Status("Installing PxeVice" + (Version != null ? " " + Version : "") + ". Windows asks for administrator rights.");
-                    problem = InstallMsi();
-                }
-                else
-                {
-                    ui.Status("Replacing PxeVice.exe…");
-                    problem = ReplaceExe();
-                }
+                ui.Step(UpdateStep.Installing, UpdateSteps.Text(UpdateStep.Installing, Version, Msi));
+                try { problem = Install(); }
+                catch (Exception ex) { problem = "The update stopped: " + ex.Message; }
+                if (problem == null) break;
+                UpdateChoice c = ui.Failed(problem, LogPath != null && System.IO.File.Exists(LogPath) ? LogPath : null);
+                if (c == UpdateChoice.Retry) continue;
+                if (c == UpdateChoice.ReleasePage) OpenReleasePage();
+                break;
             }
-            catch (Exception ex) { problem = "The update stopped: " + ex.Message; }
-            if (problem != null) ui.Problem(problem);
-            ui.Status("Starting PxeVice…");
-            try
-            {
-                System.Diagnostics.ProcessStartInfo start = new System.Diagnostics.ProcessStartInfo(target);
-                start.UseShellExecute = false;
-                start.WorkingDirectory = Path.GetDirectoryName(target);
-                System.Diagnostics.Process.Start(start);
-            }
-            catch (Exception ex) { ui.Problem("PxeVice could not start again: " + ex.Message); }
-            Result = problem == null ? 0 : 1;
+            // The person was told already: the old version that starts now must not say again that the update did not work.
+            if (problem != null) try { ForgetExpected(); } catch (Exception) { }
+            ui.Step(UpdateStep.Starting, UpdateSteps.Text(UpdateStep.Starting, Version, Msi));
+            string again = null;
+            try { again = StartAgain(); }
+            catch (Exception ex) { again = "PxeVice could not start again: " + ex.Message; }
+            Result = problem == null && again == null ? 0 : 1;
+            if (again != null) ui.Failed(again, null);
             ui.Finish();
+        }
+
+        string ClosePxeVice()
+        {
+            System.Diagnostics.Process parent = null;
+            try { parent = System.Diagnostics.Process.GetProcessById(Pid); } catch (Exception) { }
+            if (parent != null)
+                using (parent)
+                {
+                    bool gone = false;
+                    try { gone = parent.WaitForExit(15000); } catch (Exception) { gone = true; }
+                    if (!gone) CloseOrKill(parent);
+                }
+            CloseOthers();
+            return null;
+        }
+
+        string StartPxeVice()
+        {
+            StringBuilder a = new StringBuilder();
+            foreach (string p in Reopen) if (!string.IsNullOrEmpty(p)) a.Append(' ').Append(Updater.Quote(p));
+            System.Diagnostics.ProcessStartInfo start = new System.Diagnostics.ProcessStartInfo(Target, a.ToString().Trim());
+            start.UseShellExecute = false;
+            start.WorkingDirectory = Path.GetDirectoryName(Target);
+            System.Diagnostics.Process.Start(start);
+            return null;
+        }
+
+        // Other windows of the same PxeVice.exe, which would keep the file in use.
+        void CloseOthers()
+        {
+            string name = Path.GetFileNameWithoutExtension(Target);
+            string full = Path.GetFullPath(Target);
+            System.Diagnostics.Process[] all;
+            try { all = System.Diagnostics.Process.GetProcessesByName(name); }
+            catch (Exception) { return; }
+            int self = System.Diagnostics.Process.GetCurrentProcess().Id;
+            foreach (System.Diagnostics.Process p in all)
+                using (p)
+                {
+                    if (p.Id == self) continue;
+                    string path = null;
+                    try { path = p.MainModule.FileName; } catch (Exception) { }
+                    if (path == null || !string.Equals(Path.GetFullPath(path), full, StringComparison.OrdinalIgnoreCase)) continue;
+                    CloseOrKill(p);
+                }
         }
 
         static void CloseOrKill(System.Diagnostics.Process p)
@@ -588,25 +911,44 @@ namespace PxeVice
             catch (Exception) { }
         }
 
+        // What an exit code of msiexec means for the person, with the log to read. Null when it is a success.
+        public static string ExitProblem(int code, string log)
+        {
+            if (code == 0 || code == 3010 || code == 1641) return null;
+            string where = log == null ? "" : " The installer log is " + log + ".";
+            if (code == 1618) return "Another installation is running. Wait until it has finished, then try again." + where;
+            if (code == 1602 || code == 1223) return "The update was not installed, because the installation was cancelled." + where;
+            if (code == 1638) return "A newer version of PxeVice is already installed." + where;
+            if (code == 1603) return "Windows Installer could not finish the installation (code 1603)." + where;
+            return "Windows Installer stopped with code " + code + "." + where;
+        }
+
+        // /qn: Windows Installer shows no window of its own, so the only window is the update window. /l*v: its log, which is
+        // named in the message when something goes wrong. Windows asks for administrator rights once.
+        // The file held open for reading, after checking its hash again. The old form of the arguments has no hash: the file is only held.
+        FileStream Hold()
+        {
+            return Hash == null ? new FileStream(File, FileMode.Open, FileAccess.Read, FileShare.Read) : Updater.OpenChecked(File, Hash);
+        }
+
         string InstallMsi()
         {
-            string log = Path.Combine(Path.GetDirectoryName(file), "install.log");
+            string log = LogPath;
             try
             {
                 System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(
                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe"),
-                    "/i \"" + file + "\" /passive /norestart /l*v \"" + log + "\"");
+                    "/i " + Updater.Quote(File) + " /qn /norestart /l*v " + Updater.Quote(log));
                 psi.UseShellExecute = true;
                 psi.Verb = "runas";
+                psi.WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden;
+                // Held open for reading only until msiexec has finished, so the checked MSI is the one installed.
+                using (FileStream held = Hold())
                 using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi))
                 {
                     p.WaitForExit();
-                    int code = p.ExitCode;
-                    if (code == 1618) return "Another installation is running. Try again when it has finished.";
-                    if (code != 0 && code != 3010 && code != 1641)
-                        return "The installation ended with code " + code + ". The installer log is " + log + ".";
+                    return ExitProblem(p.ExitCode, System.IO.File.Exists(log) ? log : null);
                 }
-                return null;
             }
             catch (System.ComponentModel.Win32Exception ex)
             {
@@ -617,20 +959,21 @@ namespace PxeVice
         string ReplaceExe()
         {
             Exception last = null;
-            for (int i = 0; i < 20; i++)
-            {
-                try
+            using (FileStream held = Hold())
+                for (int i = 0; i < 20; i++)
                 {
-                    File.Copy(file, target, true);
-                    return null;
+                    try
+                    {
+                        System.IO.File.Copy(File, Target, true);
+                        return null;
+                    }
+                    catch (Exception ex)
+                    {
+                        last = ex;
+                        Thread.Sleep(500);
+                    }
                 }
-                catch (Exception ex)
-                {
-                    last = ex;
-                    Thread.Sleep(500);
-                }
-            }
-            return "PxeVice could not replace " + target + ": " + last.Message + "\r\n\r\nThe new version is in " + file + ". Copy it there yourself.";
+            return "PxeVice could not replace " + Target + ": " + last.Message + "\r\n\r\nThe new version is in " + File + ". Copy it there yourself.";
         }
     }
 }
