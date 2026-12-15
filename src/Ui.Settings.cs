@@ -3,6 +3,7 @@ namespace PxeVice
     using System;
     using System.Collections.Generic;
     using System.Drawing;
+    using System.IO;
     using System.Runtime.InteropServices;
     using System.Windows.Forms;
 
@@ -10,6 +11,8 @@ namespace PxeVice
     public sealed partial class SettingsDialog : PageForm
     {
         public event EventHandler ThemeChanged;
+        // A setting was changed here, by hand, by Reset or by an import: its id. The main window uses what applies at once.
+        public event Action<string> SettingChanged;
         public bool SiteChanged;
         public bool UseAccountNow;
         // Off for screenshots, so the subject shown is not saved.
@@ -33,6 +36,12 @@ namespace PxeVice
         bool quiet;
         SettingRow logViceRow, pxeRow, accountRow, checkRow;
         bool appearanceReady;
+        // The settings a policy sets, read once when Settings opens.
+        readonly Dictionary<string, PolicyLock> locks = new Dictionary<string, PolicyLock>();
+        readonly FlatButton changedButton = new FlatButton("Changed", null);
+        bool showingChanged;
+        // Embedded only: the "Locked by policy" chips, by row.
+        readonly Dictionary<SettingRow, LockChip> chips = new Dictionary<SettingRow, LockChip>();
 
         public SettingsDialog(Theme t, SiteInfo info) : this(t, info, null)
         {
@@ -52,6 +61,7 @@ namespace PxeVice
                 shownGlyphs.Add(PageGlyphs[i]);
             }
             subjects = new SubjectList(shownPages.ToArray(), shownGlyphs.ToArray());
+            subjects.AccessibleName = "Settings subjects";
             subjects.Dock = DockStyle.Left;
             subjects.Width = Dpi.S(208);
             subjects.ApplyTheme(t);
@@ -66,9 +76,11 @@ namespace PxeVice
             head.Height = Dpi.S(52);
             search.BorderStyle = BorderStyle.FixedSingle;
             search.Font = Fonts.Ui;
+            search.AccessibleName = "Search settings";
             head.Paint += delegate (object s, PaintEventArgs e)
             {
-                Draw.Text(e.Graphics, SearchLabel, Fonts.Ui, new Rectangle(Dpi.S(16), 0, search.Left - Dpi.S(16), head.Height), theme.Text2, Draw.Line);
+                if (Embedded) Draw.Text(e.Graphics, "Settings", Fonts.Title, new Rectangle(Dpi.S(20), 0, Math.Max(Dpi.S(40), search.Left - Dpi.S(28)), head.Height), theme.Text, Draw.Line);
+                else Draw.Text(e.Graphics, SearchLabel, Fonts.Ui, new Rectangle(Dpi.S(16), 0, search.Left - Dpi.S(16), head.Height), theme.Text2, Draw.Line);
             };
             search.Location = new Point(Dpi.S(16) + Draw.Measure(SearchLabel, Fonts.Ui).Width + Dpi.S(12), Dpi.S(14));
             search.TextChanged += Safe.Wrap(delegate { if (!quiet) Searched(); });
@@ -83,6 +95,16 @@ namespace PxeVice
                 else if (e.KeyCode == Keys.Down) { e.Handled = true; subjects.Focus(); }
             };
             head.Controls.Add(search);
+            changedButton.Compact = true;
+            changedButton.AutoWidth();
+            changedButton.ApplyTheme(t);
+            changedButton.Click += Safe.Wrap(delegate { ShowChanged(); });
+            head.Controls.Add(changedButton);
+            foreach (PolicyDef def in SettingsPolicy.All)
+            {
+                PolicyLock k = SettingsPolicy.Lock(def.Setting);
+                if (k != null) locks[def.Setting] = k;
+            }
             HandleCreated += delegate
             {
                 try { SendMessage(search.Handle, 0x1501, (IntPtr)1, "Name or description (Ctrl+F)"); } catch (Exception) { }
@@ -107,15 +129,76 @@ namespace PxeVice
             get { return current; }
         }
 
-        // The look of Settings as a page of the main window, without its own frame. Filled in with the embedded page.
+        // Raised when another subject is shown. The Settings page of the new layout keeps it in its navigation state.
+        public event EventHandler PageShown;
+
+        // After EmbedIn: the page title, the search and Changed at the right, no footer, "Locked by policy" chips.
         public void ApplyEmbeddedLook()
         {
+            if (!Embedded) return;
+            footer.Visible = false;
+            head.Height = Dpi.S(60);
+            search.Top = Dpi.S(16);
+            Fit();
+            foreach (KeyValuePair<string, SettingRow> kv in rows) ChipLocked(kv.Value);
+            RefreshMarks();
         }
 
-        // Raised when another subject is shown. Filled in with the embedded page.
-        #pragma warning disable 67
-        public event EventHandler PageShown;
-        #pragma warning restore 67
+        // Clears the search box. False when it was already empty.
+        public bool ClearSearch()
+        {
+            if (search.Text.Length == 0) return false;
+            search.Text = "";
+            return true;
+        }
+
+        public void FocusSearch()
+        {
+            search.Focus();
+            search.SelectAll();
+        }
+
+        public bool SearchHasText
+        {
+            get { return search.Text.Length > 0; }
+        }
+
+        // The theme changed outside the dialog (the shell, or the page was made again). ThemeChanged is not raised.
+        public void Follow(Theme t)
+        {
+            Retheme(t);
+            PaintChrome(t);
+            foreach (KeyValuePair<string, List<Control>> p in built)
+                foreach (Control c in p.Value) { IThemed th = c as IThemed; if (th != null) th.ApplyTheme(t); }
+            foreach (LockChip c in chips.Values) c.ApplyTheme(t);
+        }
+
+        // The list of changed settings, as Changed shows it.
+        public void ShowChangedList()
+        {
+            ShowChanged();
+        }
+
+        // Settings file > Export and Import, for the command palette.
+        public void ExportNow()
+        {
+            ExportSettings();
+        }
+
+        public void ImportNow()
+        {
+            ImportSettings();
+        }
+
+        void ChipLocked(SettingRow r)
+        {
+            if (!Embedded || !r.Locked || chips.ContainsKey(r)) return;
+            LockChip c = new LockChip(r);
+            c.ApplyTheme(theme);
+            r.Controls.Add(c);
+            chips[r] = c;
+            c.Place();
+        }
 
         void PaintChrome(Theme t)
         {
@@ -124,6 +207,7 @@ namespace PxeVice
             search.BackColor = t.Field;
             search.ForeColor = t.Text;
             subjects.ApplyTheme(t);
+            changedButton.ApplyTheme(t);
         }
 
         void ApplyNewTheme(Theme t)
@@ -141,7 +225,17 @@ namespace PxeVice
             bool narrow = ClientSize.Width < Dpi.S(700);
             subjects.Compact = narrow;
             subjects.Width = narrow ? Dpi.S(60) : Dpi.S(208);
-            search.Width = Math.Max(Dpi.S(120), Math.Min(Dpi.S(380), ClientSize.Width - search.Left - Dpi.S(16)));
+            if (Embedded)
+            {
+                // The search and Changed sit at the right edge, under the title of the page.
+                changedButton.Location = new Point(Math.Max(Dpi.S(8), ClientSize.Width - changedButton.Width - Dpi.S(8)), search.Top + (search.Height - changedButton.Height) / 2);
+                search.Width = Math.Max(Dpi.S(120), Math.Min(Dpi.S(320), changedButton.Left - Dpi.S(12) - Dpi.S(150)));
+                search.Left = Math.Max(Dpi.S(150), changedButton.Left - Dpi.S(12) - search.Width);
+                head.Invalidate();
+                return;
+            }
+            search.Width = Math.Max(Dpi.S(120), Math.Min(Dpi.S(380), ClientSize.Width - search.Left - changedButton.Width - Dpi.S(28)));
+            changedButton.Location = new Point(search.Right + Dpi.S(12), search.Top + (search.Height - changedButton.Height) / 2);
         }
 
         protected override void OnShown(EventArgs e)
@@ -171,6 +265,9 @@ namespace PxeVice
             if (SettingsCatalog.Page(id) == null || (id == SettingsCatalog.Appearance && !appearanceReady)) id = SettingsCatalog.General;
             if (lit != null) { lit.Highlight = false; lit.Invalidate(); lit = null; }
             current = id;
+            showingChanged = false;
+            changedButton.Checked = false;
+            changedButton.Invalidate();
             subjects.Selected = id;
             ClearResults();
             ClearItems();
@@ -178,6 +275,7 @@ namespace PxeVice
             RefreshMarks();
             Relayout();
             if (RememberPage) Prefs.Set(SettingsCatalog.LastPagePref, id);
+            if (PageShown != null) PageShown(this, EventArgs.Empty);
             SettingRow row;
             Control card;
             if (highlight != null && rows.TryGetValue(highlight, out row) && cards.TryGetValue(highlight, out card))
@@ -226,11 +324,29 @@ namespace PxeVice
                     cards[d.Id] = c;
                     r.WrapAccessory = true;
                     r.MoreToggled += delegate { Relayout(); };
+                    if (d.Resettable) { string one = d.Id; r.ResetClicked += Safe.Wrap(delegate { ResetSetting(one); }); }
                     break;
                 }
             }
+            foreach (SettingDef d in SettingsCatalog.On(id))
+            {
+                SettingRow r;
+                PolicyLock k;
+                if (rows.TryGetValue(d.Id, out r) && locks.TryGetValue(d.Id, out k)) { ShowLock(d, r, k); ChipLocked(r); }
+            }
             built[id] = l;
             return l;
+        }
+
+        // A setting a policy sets: the row says so first, and its control cannot be changed.
+        static void ShowLock(SettingDef d, SettingRow r, PolicyLock k)
+        {
+            string desc = r.Desc ?? "";
+            // A row that explains the policy in its own words gets the same words as every other locked row.
+            if (desc.IndexOf(k.Policy.Name, StringComparison.Ordinal) >= 0) desc = d.Summary;
+            r.Desc = SettingsPolicy.Text(k) + (desc.Length > 0 ? " " + desc : "");
+            r.Locked = true;
+            if (r.Accessory != null) r.Accessory.Enabled = false;
         }
 
         static SettingRow RowOf(Control c)
@@ -247,25 +363,35 @@ namespace PxeVice
             SettingDef d = SettingsCatalog.Find(id);
             if (row.Desc == null) row.Desc = d.Summary;
             if (row.More == null) row.More = d.More;
+            string at = d.Resettable ? SettingsCatalog.ApplyText(d.Apply) : null;
+            if (at != null && (row.Desc ?? "").IndexOf(at, StringComparison.Ordinal) < 0) row.Desc = (row.Desc ?? "") + " " + at;
             row.WrapAccessory = true;
             rows[id] = row;
             cards[id] = row;
             row.MoreToggled += delegate { Relayout(); };
-            Watch(row.Accessory);
+            if (d.Resettable) row.ResetClicked += Safe.Wrap(delegate { ResetSetting(id); });
+            Watch(id, row.Accessory);
             return row;
         }
 
         // The changed marks follow every change of a toggle, a choice or a field.
-        void Watch(Control c)
+        void Watch(string id, Control c)
         {
+            EventHandler changed = delegate { RefreshMarks(); Raise(id); };
             Toggle tg = c as Toggle;
-            if (tg != null) { tg.Changed += delegate { RefreshMarks(); }; return; }
+            if (tg != null) { tg.Changed += changed; return; }
             Segmented sg = c as Segmented;
-            if (sg != null) { sg.Changed += delegate { RefreshMarks(); }; return; }
+            if (sg != null) { sg.Changed += changed; return; }
             ThemePicker tp = c as ThemePicker;
-            if (tp != null) { tp.Changed += delegate { RefreshMarks(); }; return; }
+            if (tp != null) { tp.Changed += changed; return; }
             TextBox tb = c as TextBox;
-            if (tb != null) tb.TextChanged += delegate { RefreshMarks(); };
+            if (tb != null) tb.TextChanged += changed;
+        }
+
+        void Raise(string id)
+        {
+            Action<string> h = SettingChanged;
+            if (h != null) h(id);
         }
 
         void RefreshMarks()
@@ -281,6 +407,16 @@ namespace PxeVice
             foreach (SettingPage p in SettingsCatalog.Pages) if (SettingsCatalog.ChangedOn(p.Id, store).Count > 0) pages.Add(p.Id);
             subjects.SetChanged(pages);
             foreach (KeyValuePair<string, SettingsHeader> kv in headers) UpdateHeader(kv.Key, kv.Value);
+            foreach (LockChip c in chips.Values) c.Place();
+            int n = SettingsCatalog.ChangedAll(store).Count;
+            string text = n == 0 ? "Changed" : (Embedded ? "Changed " + n : "Changed (" + n + ")");
+            if (changedButton.Text != text)
+            {
+                changedButton.Text = text;
+                changedButton.AutoWidth();
+                Fit();
+                changedButton.Invalidate();
+            }
         }
 
         void UpdateHeader(string page, SettingsHeader h)
@@ -298,26 +434,112 @@ namespace PxeVice
 
         void ResetPage(string page)
         {
-            List<SettingDef> changed = SettingsCatalog.ChangedOn(page, store);
+            // A setting a policy sets is not reset: its own value is kept for when the policy is removed.
+            List<SettingDef> changed = new List<SettingDef>();
+            foreach (SettingDef d in SettingsCatalog.ChangedOn(page, store)) if (!locks.ContainsKey(d.Id)) changed.Add(d);
             if (changed.Count == 0) return;
             List<string> names = new List<string>();
             foreach (SettingDef d in changed) names.Add(d.Title);
             string what = string.Join(", ", names.ToArray());
             if (MessageBox.Show(this, "Put back the default of " + what + "? Your account and your saved sites are not changed.", "Reset " + SettingsCatalog.Page(page).Title, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
-            bool themeChanged = changed.Contains(SettingsCatalog.Find("theme"));
-            SettingsCatalog.Reset(page, store);
-            // The page is made again, so its controls show the defaults.
-            List<Control> old;
-            if (built.TryGetValue(page, out old))
+            foreach (SettingDef d in changed) d.Reset(store);
+            Changed(changed, delegate { ShowPage(page, null); });
+        }
+
+        // Reset beside one changed setting, on its page or in the list of changes.
+        void ResetSetting(string id)
+        {
+            SettingDef d = SettingsCatalog.Find(id);
+            if (d == null || !d.Changed(store) || locks.ContainsKey(id)) return;
+            d.Reset(store);
+            List<SettingDef> one = new List<SettingDef>();
+            one.Add(d);
+            bool list = showingChanged;
+            string page = current;
+            Changed(one, delegate { if (list) ShowChanged(); else ShowPage(page, id); });
+        }
+
+        // After Reset or an import: what the changed settings drive is used at once, and their pages are made again
+        // so their controls show the new values.
+        void Changed(List<SettingDef> defs, MethodInvoker show)
+        {
+            bool themeChanged = false, layout = false, sidebar = false;
+            List<string> pages = new List<string>();
+            foreach (SettingDef d in defs)
             {
+                if (!pages.Contains(d.Page)) pages.Add(d.Page);
+                if (d.Id == "theme") themeChanged = true;
+                else if (d.Id == "layout") layout = true;
+                else if (d.Id == "sidebar") sidebar = true;
+                if (d.Page == SettingsCatalog.Site) SiteChanged = true;
+            }
+            List<Control> old = new List<Control>();
+            foreach (string page in pages)
+            {
+                List<Control> was;
+                if (!built.TryGetValue(page, out was)) continue;
                 built.Remove(page);
                 headers.Remove(page);
                 foreach (SettingDef d in SettingsCatalog.On(page)) { rows.Remove(d.Id); cards.Remove(d.Id); }
+                old.AddRange(was);
             }
-            if (page == SettingsCatalog.Site) SiteChanged = true;
-            ShowPage(page, null);
+            foreach (SettingDef d in defs) Raise(d.Id);
+            if (sidebar && SidebarChanged != null) SidebarChanged(this, EventArgs.Empty);
+            // An imported or reset layout is used as a picked one. A policy keeps its layout.
+            if (layout && !locks.ContainsKey("layout"))
+            {
+                LayoutPicked = LayoutChoice.Picked(LayoutNow, store.Get(LayoutChoice.PrefKey));
+                if (LayoutChanged != null) LayoutChanged(this, EventArgs.Empty);
+            }
+            show();
             if (themeChanged) ApplyNewTheme(Theme.Named(Theme.SavedName()));
-            if (old != null) foreach (Control c in old) c.Dispose();
+            foreach (Control c in old) c.Dispose();
+            List<SettingRow> gone = new List<SettingRow>();
+            foreach (KeyValuePair<SettingRow, LockChip> kv in chips) if (kv.Key.IsDisposed) gone.Add(kv.Key);
+            foreach (SettingRow r in gone) chips.Remove(r);
+        }
+
+        // ---------- changed from the defaults ----------
+
+        // Every setting that is not at its default, on one page, with its value, the default and Reset.
+        void ShowChanged()
+        {
+            if (lit != null) { lit.Highlight = false; lit.Invalidate(); lit = null; }
+            quiet = true;
+            search.Text = "";
+            quiet = false;
+            subjects.Selected = null;
+            ClearResults();
+            ClearItems();
+            showingChanged = true;
+            changedButton.Checked = true;
+            changedButton.Invalidate();
+            List<SettingDef> changed = Offered(SettingsCatalog.ChangedAll(store));
+            SettingsHeader h = new SettingsHeader("Changed from the defaults", changed.Count == 0
+                ? "Every setting has its default."
+                : (changed.Count == 1 ? "1 setting is" : changed.Count + " settings are") + " not at the default. Reset puts back the default of one; Show opens its page.");
+            h.Reset.Visible = false;
+            results.Add(h);
+            foreach (SettingDef d in changed)
+            {
+                SettingDef one = d;
+                SettingPage p = SettingsCatalog.Page(d.Page);
+                FlatButton show = SmallButton("Show", delegate { Open(one); });
+                FlatButton reset = SmallButton("Reset", delegate { ResetSetting(one.Id); });
+                PolicyLock k;
+                bool locked = locks.TryGetValue(d.Id, out k);
+                reset.Enabled = !locked;
+                string desc = p.Title + ". Now: " + SettingValues.Now(d, store) + ". Default: " + SettingValues.Default(d) + ".";
+                if (locked) desc = SettingsPolicy.Text(k) + " " + desc + " Your own value is used when the policy is removed.";
+                SettingRow r = new SettingRow(PageGlyphs[Array.IndexOf(SettingsCatalog.Pages, p)], d.Title, desc, new ButtonStrip(show, reset));
+                r.Marked = true;
+                r.Locked = locked;
+                r.WrapAccessory = true;
+                r.ApplyTheme(theme);
+                results.Add(r);
+            }
+            foreach (Control c in results) Add(c);
+            Relayout();
         }
 
         // ---------- search ----------
@@ -328,6 +550,9 @@ namespace PxeVice
             if (text.Length == 0) { ShowPage(current, null); return; }
             if (lit != null) { lit.Highlight = false; lit.Invalidate(); lit = null; }
             subjects.Selected = null;
+            showingChanged = false;
+            changedButton.Checked = false;
+            changedButton.Invalidate();
             ClearResults();
             ClearItems();
             List<SettingDef> hits = Offered(SettingsCatalog.Search(text));
@@ -341,8 +566,11 @@ namespace PxeVice
                 SettingDef one = d;
                 SettingPage p = SettingsCatalog.Page(d.Page);
                 FlatButton show = SmallButton("Show", delegate { Open(one); });
-                SettingRow r = new SettingRow(PageGlyphs[Array.IndexOf(SettingsCatalog.Pages, p)], d.Title, p.Title + ": " + d.Summary, show);
+                PolicyLock k;
+                string lockText = locks.TryGetValue(d.Id, out k) ? SettingsPolicy.Text(k) + " " : "";
+                SettingRow r = new SettingRow(PageGlyphs[Array.IndexOf(SettingsCatalog.Pages, p)], d.Title, lockText + p.Title + ": " + d.Summary, show);
                 r.Marked = d.Changed(store);
+                r.Locked = k != null;
                 results.Add(r);
             }
             foreach (Control c in results) Add(c);
@@ -489,6 +717,13 @@ namespace PxeVice
             Toggle restart = new Toggle();
             restart.On = Prefs.GetBool("RestartPxe", false);
             restart.Changed += Safe.Wrap(delegate { Prefs.SetBool("RestartPxe", restart.On); });
+            List<string> rules = SettingsPolicy.ResetRules();
+            if (rules.Count > 0)
+            {
+                SettingRow info = new SettingRow(Glyphs.Shield, "Rules set by your organization", string.Join("\n", rules.ToArray()), null);
+                info.Locked = true;
+                l.Add(info);
+            }
             l.Add(Bind("deleteunknown", new SettingRow(Glyphs3.Delete, "Delete Unknown device records", null, unknown)));
             l.Add(Bind("restartpxe", new SettingRow(Glyphs3.Network, "Restart the PXE service", null, restart)));
         }
@@ -524,7 +759,50 @@ namespace PxeVice
             SettingRow log = new SettingRow(Glyphs3.History, "Activity log", ActivityLog.FilePath + "\nEvery change PxeVice makes, with who made it, in the CMTrace format.", new ButtonStrip(bFolder));
             log.MonoDesc = true;
             l.Add(Bind("activitylog", log));
+            l.Add(Bind("settingstransfer", new SettingRow(Glyphs2.Settings, "Settings file", null,
+                new ButtonStrip(SmallButton("Export\u2026", delegate { ExportSettings(); }), SmallButton("Import\u2026", delegate { ImportSettings(); })))));
             BuildUsageRows(l);
+        }
+
+        void ExportSettings()
+        {
+            using (SaveFileDialog d = new SaveFileDialog())
+            {
+                d.Filter = SettingsTransfer.FileFilter;
+                d.FileName = "PxeVice-settings.json";
+                d.Title = "Export settings";
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    File.WriteAllText(d.FileName, SettingsTransfer.Export(store, Cli.Version));
+                    Safe.Say("Saved " + d.FileName + ". It holds your settings, but not the service account, passwords, saved sites or usage data.");
+                }
+                catch (Exception ex) { Safe.Say("The file was not saved: " + ex.Message); }
+            }
+        }
+
+        void ImportSettings()
+        {
+            string text;
+            using (OpenFileDialog d = new OpenFileDialog())
+            {
+                d.Filter = SettingsTransfer.FileFilter;
+                d.Title = "Import settings";
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    if (new FileInfo(d.FileName).Length > SettingsTransfer.MaxDocument) { Safe.Say("The file is too big for a settings file."); return; }
+                    text = File.ReadAllText(d.FileName);
+                }
+                catch (Exception ex) { Safe.Say("The file could not be read: " + ex.Message); return; }
+            }
+            SettingsImport plan = SettingsTransfer.Plan(text, store);
+            if (plan.Error != null || plan.Changes.Count == 0) { Safe.Say(SettingsTransfer.Describe(plan)); return; }
+            string note = "";
+            foreach (SettingChange c in plan.Changes) if (c.ChangesSite) { note = "Some of these change the site PxeVice connects to."; break; }
+            if (MessageBox.Show(this, "Import these settings?\r\n\r\n" + SettingsTransfer.Describe(plan) + (note.Length > 0 ? "\r\n\r\n" + note : ""), "Import settings", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            SettingsTransfer.Apply(plan, store);
+            Changed(SettingsTransfer.Touched(plan), delegate { ShowPage(SettingsCatalog.Data, "settingstransfer"); });
         }
 
         // The settings of a search, without those of a subject that is not shown.

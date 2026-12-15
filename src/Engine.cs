@@ -94,8 +94,13 @@ namespace PxeVice
                         List<LogLine> lines = site.ReadPxeLog(server, out note);
                         store.Add(server, lines);
                         store.Note(server, note);
+                        store.ReadResult(server, null);
                     }
-                    catch (Exception ex) { store.Note(server, "SMSPXE.log on " + server + " could not be read: " + ex.Message); }
+                    catch (Exception ex)
+                    {
+                        store.Note(server, "SMSPXE.log on " + server + " could not be read: " + ex.Message);
+                        store.ReadResult(server, ex);
+                    }
                     finally { store.End(server); }
                 });
                 t.IsBackground = true;
