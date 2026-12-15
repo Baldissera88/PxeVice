@@ -397,6 +397,7 @@ namespace PxeVice
         // percent: how far the download is, or -1 when it is not known or the step is another.
         public void ShowStep(UpdateStep step, string text, int percent)
         {
+            stepNow = (int)step;
             steps.Show((int)step, percent, false);
             bar.Percent = step == UpdateStep.Downloading && percent >= 0 ? percent : -1;
             status.Text = text;
@@ -424,13 +425,13 @@ namespace PxeVice
 
         public void Step(UpdateStep step, string text)
         {
-            Ui(delegate { stepNow = (int)step; ShowStep(step, text, -1); }, false);
+            Ui(delegate { ShowStep(step, text, -1); }, false);
         }
 
         // The percent of the download, from the worker thread.
         public void Progress(int percent)
         {
-            Ui(delegate { stepNow = (int)UpdateStep.Downloading; steps.Show(stepNow, percent, false); bar.Percent = percent; }, false);
+            Ui(delegate { ShowStep(UpdateStep.Downloading, status.Text, percent); }, false);
         }
 
         public UpdateChoice Failed(string message, string log)
