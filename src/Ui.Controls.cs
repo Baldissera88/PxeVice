@@ -372,6 +372,12 @@ namespace PxeVice
             Invalidate();
         }
 
+        // A control that is turned off, such as a setting a policy fixes, is drawn faded over its background.
+        protected void Dim(Graphics g)
+        {
+            using (SolidBrush b = new SolidBrush(Color.FromArgb(120, Parent != null ? Parent.BackColor : T.Card))) g.FillRectangle(b, ClientRectangle);
+        }
+
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; down = false; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { down = true; Invalidate(); } base.OnMouseDown(e); }

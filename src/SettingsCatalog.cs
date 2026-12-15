@@ -322,6 +322,36 @@ namespace PxeVice
             return false;
         }
 
+        // Every setting that is not at its default, in the order of the subjects.
+        public static List<SettingDef> ChangedAll(ISettingStore s)
+        {
+            List<SettingDef> l = new List<SettingDef>();
+            foreach (SettingPage p in Pages) l.AddRange(ChangedOn(p.Id, s));
+            return l;
+        }
+
+        // Puts back the default of one setting. Returns how many saved values were removed.
+        public static int ResetOne(string id, ISettingStore s)
+        {
+            SettingDef d = Find(id);
+            return d == null ? 0 : d.Reset(s);
+        }
+
+        // The words under a setting that is not used at once. Null when it is.
+        public static string ApplyText(SettingApply a)
+        {
+            if (a == SettingApply.WhenClosed) return "Used when you close Settings.";
+            if (a == SettingApply.NextStart) return "Used the next time PxeVice opens.";
+            if (a == SettingApply.NextRead) return "Used at the next read of the site.";
+            return null;
+        }
+
+        public static string ApplyTextOf(string id)
+        {
+            SettingDef d = Find(id);
+            return d == null ? null : ApplyText(d.Apply);
+        }
+
         public static List<SettingDef> ChangedOn(string page, ISettingStore s)
         {
             List<SettingDef> l = new List<SettingDef>();

@@ -254,6 +254,7 @@ namespace PxeVice
                 Shapes.Fill(g, new RectangleF(track.X + h / 2f - d / 2f, track.Y + (h - d) / 2f, d, d), d / 2f, T.Text2);
             }
             if (Focused && ShowFocusCues) Shapes.Stroke(g, RectangleF.Inflate(track, 3, 3), h / 2f + 3, T.Text, 2f);
+            if (!Enabled) Dim(g);
         }
     }
 
@@ -387,6 +388,7 @@ namespace PxeVice
                 x += w;
             }
             if (Focused && ShowFocusCues) Shapes.Stroke(g, outer, Dpi.S(5), T.Text, 2f);
+            if (!Enabled) Dim(g);
         }
     }
 
@@ -827,18 +829,54 @@ namespace PxeVice
         readonly List<Control> items = new List<Control>();
         protected readonly FlatButton bClose = new FlatButton("Close", null);
 
-        // True when the page is shown inside the main window instead of in a window of its own. Filled in with the embedded pages.
-        public bool Embedded;
+        bool embedded, ending;
 
-        // Shows the page inside host. Filled in with the embedded pages.
-        public void EmbedIn(Control host)
+        // True while the form sits inside a page of the new layout (EmbedIn).
+        public bool Embedded { get { return embedded; } }
+
+        // Esc, Close or code that calls Close() while embedded. The page decides what that means.
+        public event EventHandler LeaveRequested;
+
+        protected void RaiseLeaveRequested()
         {
+            EventHandler h = LeaveRequested;
+            if (h != null) h(this, EventArgs.Empty);
         }
 
-        // Raised when the page asks to be left. Filled in with the embedded pages.
-        #pragma warning disable 67
-        public event EventHandler LeaveRequested;
-        #pragma warning restore 67
+        // Shows the form inside host, without a title bar or the Close button.
+        public void EmbedIn(Control host)
+        {
+            if (host == null) return;
+            embedded = true;
+            TopLevel = false;
+            FormBorderStyle = FormBorderStyle.None;
+            Dock = DockStyle.Fill;
+            ShowInTaskbar = false;
+            bClose.Visible = false;
+            host.Controls.Add(this);
+            Show();
+        }
+
+        // Runs the closing handlers once, as a close would, then hides the form. Dispose is the caller's.
+        public void EndEmbedded()
+        {
+            if (!embedded || ending) return;
+            ending = true;
+            try { OnFormClosing(new FormClosingEventArgs(CloseReason.UserClosing, false)); }
+            finally { ending = false; }
+            Hide();
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (embedded && !ending)
+            {
+                e.Cancel = true;
+                RaiseLeaveRequested();
+                return;
+            }
+            base.OnFormClosing(e);
+        }
 
         public PageForm(string title, Theme t)
         {
@@ -873,8 +911,15 @@ namespace PxeVice
             footer.Controls.Add(bClose);
             Controls.Add(scroll);
             Controls.Add(footer);
-            HandleCreated += delegate { Draw.TitleBar(Handle, theme); };
+            footer.Paint += delegate (object s, PaintEventArgs e)
+            {
+                using (Pen p = new Pen(theme.Divider)) e.Graphics.DrawLine(p, 0, 0, footer.Width, 0);
+            };
+            scroll.HandleCreated += delegate { Draw.ScrollTheme(scroll, theme); };
+            // The title bar and every native scroll bar and drop-down follow the theme, also those added later.
+            Draw.Follow(this, delegate { return theme; });
             HookWheel(scroll);
+            ThemedScroll.Attach(scroll, delegate { return theme; });
             DialogFit.Keep(this);
         }
 
@@ -885,7 +930,8 @@ namespace PxeVice
             ForeColor = t.Text;
             foreach (Control c in items) { IThemed th = c as IThemed; if (th != null) th.ApplyTheme(t); }
             foreach (Control c in footer.Controls) { IThemed th = c as IThemed; if (th != null) th.ApplyTheme(t); }
-            if (IsHandleCreated) Draw.TitleBar(Handle, t);
+            Draw.Restyle(this, t);
+            footer.Invalidate();
             Invalidate(true);
         }
 
@@ -895,7 +941,14 @@ namespace PxeVice
             col.Controls.Add(c);
             IThemed th = c as IThemed;
             if (th != null) th.ApplyTheme(theme);
-            HookWheel(c);
+            if (hooked.Add(c)) HookWheel(c);
+        }
+
+        readonly HashSet<Control> hooked = new HashSet<Control>();
+
+        public Theme CurrentTheme
+        {
+            get { return theme; }
         }
 
         protected void ClearItems()
@@ -905,6 +958,13 @@ namespace PxeVice
             items.Clear();
             col.ResumeLayout(false);
             scroll.AutoScrollPosition = new Point(0, 0);
+        }
+
+        // Scrolls to the end of the column, for screenshots of the lower part of a page.
+        public void ScrollToEnd()
+        {
+            Relayout();
+            scroll.AutoScrollPosition = new Point(0, col.Height);
         }
 
         protected void ScrollTo(Control c)
@@ -967,7 +1027,8 @@ namespace PxeVice
         {
             if (keyData == Keys.Escape)
             {
-                Close();
+                if (embedded) RaiseLeaveRequested();
+                else Close();
                 return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);
