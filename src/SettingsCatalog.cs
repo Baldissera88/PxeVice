@@ -104,6 +104,76 @@ namespace PxeVice
         }
     }
 
+    // The value of a setting in words, as the changed list and the import show it.
+    public static class SettingValues
+    {
+        // A saved value, or the default when nothing is saved.
+        public static string Text(string key, string value, string fallback)
+        {
+            string v = value ?? fallback;
+            if (v == null) return key == "UsageData" ? "Not asked" : "";
+            string t = v.Trim();
+            int n;
+            bool num = int.TryParse(t, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n);
+            switch (key)
+            {
+                case "Theme":
+                    return t.Length == 0 ? Palettes.Default : t;
+                case LayoutChoice.PrefKey:
+                    return string.Equals(t, LayoutChoice.New, StringComparison.OrdinalIgnoreCase) ? "New" : "Classic";
+                case "WatchSeconds":
+                    return num ? n + " s" : t;
+                case "RequestHours":
+                    if (!num) return t;
+                    if (n <= 24 || n % 24 != 0) return n + " h";
+                    return (n / 24) + (n == 24 ? " day" : " days");
+                case "WatchRows":
+                    return num ? n + (n == 1 ? " row" : " rows") : t;
+                case "SiteServer":
+                    return t.Length == 0 ? "This computer" : t;
+                case "SqlServer":
+                case "Database":
+                case "PxeServers":
+                case "PxeLogPath":
+                    return t.Length == 0 ? "Found by PxeVice" : t;
+                case "LogVicePath":
+                    return t.Length == 0 ? "Found by PxeVice" : t;
+            }
+            if (fallback == "1" || fallback == "0" || key == "UsageData")
+            {
+                bool on = t == "1" || string.Equals(t, "true", StringComparison.OrdinalIgnoreCase);
+                return on ? "On" : "Off";
+            }
+            return t;
+        }
+
+        // What a setting is now: each of its values that is saved, in words.
+        public static string Now(SettingDef d, ISettingStore s)
+        {
+            return Join(d, s, false);
+        }
+
+        public static string Default(SettingDef d)
+        {
+            return Join(d, null, true);
+        }
+
+        static string Join(SettingDef d, ISettingStore s, bool defaults)
+        {
+            if (d == null || !d.Resettable) return "";
+            List<string> parts = new List<string>();
+            for (int i = 0; i < d.Keys.Length; i++)
+            {
+                string saved = defaults || s == null ? null : s.Get(d.Keys[i]);
+                if (d.Keys.Length > 1 && !defaults && saved == null) continue;
+                string t = Text(d.Keys[i], saved, d.Defaults[i]);
+                parts.Add(d.Keys.Length > 1 ? d.Keys[i] + ": " + t : t);
+            }
+            if (parts.Count == 0) return Join(d, null, true);
+            return string.Join("; ", parts.ToArray());
+        }
+    }
+
     // The subjects of the Settings window and every setting on them, in the order they are shown.
     public static class SettingsCatalog
     {
@@ -160,7 +230,7 @@ namespace PxeVice
             D("deleteunknown", Resets, "Delete Unknown device records", "Turned on when the reset page opens.", "Named device records are never deleted unless you turn that on for the reset.", "unknown computer record x86 x64", "DeleteUnknown", "1"),
             D("restartpxe", Resets, "Restart the PXE service", "Turned on when the reset page opens.", "Needs administrator rights on the distribution point.", "wds smspxe service", "RestartPxe", "0"),
 
-            D("updatecheck", Updates, "Check for updates", "Once a day when PxeVice opens, it asks GitHub for the latest release.", "Nothing about you or the site is sent. Administrators can turn it off for everyone with the DWORD DisableUpdateCheck = 1 under HKLM\\SOFTWARE\\Policies\\PxeVice.", "github version release", "UpdateCheck", "1"),
+            D("updatecheck", Updates, "Check for updates", "8 seconds after PxeVice opens, then every 6 hours, it asks GitHub for the latest release.", "Nothing about you or the site is sent. Administrators can turn it off for everyone with the DWORD DisableUpdateCheck = 1 under HKLM\\SOFTWARE\\Policies\\PxeVice.", "github version release", "UpdateCheck", "1"),
             D("updateinstall", Updates, "Install updates from PxeVice", "Shows an Install button for a new version.", "PxeVice downloads the MSI (or the exe when it is not installed), checks it against SHA256SUMS.txt, closes, installs and opens again. The MSI asks for administrator rights. The DWORD DisableUpdateInstall = 1 under the same key turns it off for everyone.", "github download msi", "UpdateInstall", "0"),
             D("whatsnew", Updates, "What's new", "What changed in the newest versions of PxeVice.", null, "changelog release notes versions changes"),
             D("version", Updates, "Version", "The version you have and when PxeVice last asked GitHub.", null, "check now about"),
