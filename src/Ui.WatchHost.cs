@@ -140,7 +140,7 @@ namespace PxeVice
                     watchTray.ShowWatch += delegate { ShowWatchWindow(); };
                     watchTray.PauseToggled += delegate { watchPaused = !watchPaused; watchTray.SetPaused(watchPaused); RefreshWatchWindow(); };
                     watchTray.StopRequested += delegate { SetWatch(false); };
-                    watchTray.BalloonClicked += delegate { ShowMainWindow(); tabs.Selected = TabRequests; };
+                    watchTray.BalloonClicked += delegate { ShowMainWindow(); SelectTab(TabRequests); };
                 }
                 catch (Exception) { watchTray = null; }
             }
@@ -205,7 +205,7 @@ namespace PxeVice
         void OpenFromWatch(WatchRow row)
         {
             ShowMainWindow();
-            tabs.Selected = TabRequests;
+            SelectTab(TabRequests);
             if (row == null || data == null) return;
             foreach (PxeRequest r in data.Requests)
                 if (r.Utc.HasValue && r.Utc.Value == row.Utc && (r.Server ?? "") == row.Server && (r.Served ? "Offered " + r.OfferId : r.Result) == row.Result) { requests.Select(r); break; }

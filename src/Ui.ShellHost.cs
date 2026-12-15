@@ -81,6 +81,21 @@ namespace PxeVice
 
         // Only the chrome: the header, the tabs and the filter bar go, the sidebar and the top bar come, and the buttons
         // and the search box move into the top bar. What fills the window is not touched.
+        // In the new layout the chips wrap onto a second row when the page is narrow, so none is cut off.
+        bool fittingChips;
+        void FitChips()
+        {
+            if (!newLayout || fittingChips || chips.Width <= 0) return;
+            fittingChips = true;
+            try
+            {
+                int h = chips.GetPreferredSize(new Size(chips.Width, 0)).Height;
+                h = Math.Max(h, Dpi.S(78));
+                if (chips.Height != h) chips.Height = h;
+            }
+            finally { fittingChips = false; }
+        }
+
         void ShowNewChrome(bool toNew)
         {
             if (newLayout == toNew && sidebar.Visible == toNew) return;
@@ -95,6 +110,8 @@ namespace PxeVice
                     topBar.Take(bWatch, bRefresh, bReset, bExport, bTheme);
                     filtersFlow.Controls.Remove(search);
                     topBar.Search.Hold();
+                    chips.WrapContents = true;
+                    FitChips();
                 }
                 else
                 {
@@ -107,6 +124,8 @@ namespace PxeVice
                     foreach (FlatButton b in new FlatButton[] { bWatch, bRefresh, bReset, bExport, bTheme }) toolbar.Controls.Add(b);
                     // The buttons are in the order of headerButtons again.
                     for (int i = 0; i < headerButtons.Length; i++) toolbar.Controls.SetChildIndex(headerButtons[i], i);
+                    chips.WrapContents = false;
+                    chips.Height = Dpi.S(78);
                     chips.Visible = true;
                 }
                 header.Visible = !toNew;

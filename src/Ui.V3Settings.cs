@@ -61,6 +61,15 @@ namespace PxeVice
                     if (one != null && page != null) d.ShowPage(page, one);
                     dialog = d;
                     setting = one;
+                    string then = PlaceState.Get(state, "then");
+                    if (!string.IsNullOrEmpty(then))
+                        view.BeginInvoke((MethodInvoker)delegate
+                        {
+                            if (dialog != d) return;
+                            if (then == "export") d.ExportNow();
+                            else if (then == "import") d.ImportNow();
+                            else if (then == "changed") d.ShowChangedList();
+                        });
                     lastState = PlaceState.Make("page", d.CurrentPage, "setting", one);
                 }
                 finally { activating = false; }

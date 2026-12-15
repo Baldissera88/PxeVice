@@ -33,3 +33,12 @@
 - Narrator.
 - Export menu anchoring in the top bar.
 - Watch window row.
+
+## Integration (after merging W2, W3 and W4)
+- Settings page uses W3's EmbedIn, ApplyEmbeddedLook and ShowPage; the Settings entries of the palette (export, import, changed) go to the embedded page.
+- Watch window row, Watch balloon and "Open from Watch" use W4's hooks and the page switch.
+- Shot cases: update, updatenotes, whatsnew, watch, usage; Cli.cs help names the --page values.
+- UsageCounter: palette, layout_new, reset_delete, restart_pxe, settings_import. Selected machine is restored after an update.
+- Draw.Follow and Draw.Restyle on the main window; ThemedScroll on the column views.
+- In the new layout the chips wrap onto a second row when narrow.
+- Still to check on Windows: the update window and Watch window screenshots here are cropped by the main window, so check them live.

@@ -802,6 +802,7 @@ namespace PxeVice
             foreach (SettingChange c in plan.Changes) if (c.ChangesSite) { note = "Some of these change the site PxeVice connects to."; break; }
             if (MessageBox.Show(this, "Import these settings?\r\n\r\n" + SettingsTransfer.Describe(plan) + (note.Length > 0 ? "\r\n\r\n" + note : ""), "Import settings", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             SettingsTransfer.Apply(plan, store);
+            UsageCounter.Add("settings_import");
             Changed(SettingsTransfer.Touched(plan), delegate { ShowPage(SettingsCatalog.Data, "settingstransfer"); });
         }
 

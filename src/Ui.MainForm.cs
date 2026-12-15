@@ -118,6 +118,7 @@ namespace PxeVice
             Controls.Add(statusBar);
             BuildShell();
             BuildPalette();
+            Draw.Follow(this, delegate { return theme; });
             theme = Theme.Named(Program.ThemeOverride ?? Theme.SavedName());
             ApplyTheme();
             tabs.SelectedChanged += Safe.Wrap(delegate { if (!newLayout) ShowView(); });
@@ -211,6 +212,7 @@ namespace PxeVice
             chips.Height = Dpi.S(78);
             chips.Padding = new Padding(Dpi.S(18), Dpi.S(8), Dpi.S(18), Dpi.S(8));
             chips.WrapContents = false;
+            chips.SizeChanged += delegate { FitChips(); };
             cMachines = Chip("Machines", 0, delegate { Filter(null); });
             cNotServiced = Chip("Not serviced", 2, delegate { Filter(FilterNotServiced); });
             cRequests = Chip("PXE boots", 0, delegate { SelectTab(TabRequests); });
@@ -563,6 +565,7 @@ namespace PxeVice
         void ApplyTheme()
         {
             Theme t = theme;
+            Draw.Restyle(this, t);
             BackColor = t.Bg;
             ForeColor = t.Text;
             foreach (Control c in new Control[] { header, toolbar, chips, content, statusBar })
@@ -824,6 +827,9 @@ namespace PxeVice
                 case "help-author": page = new TellAuthorDialog(theme); break;
                 case "help": HelpMenu(newLayout ? (Control)sidebar : bHelp, newLayout ? new Point(sidebar.Width, sidebar.Height - Dpi.S(150)) : new Point(0, bHelp.Height)); break;
                 case "health": page = new HealthDialog(theme, Health.Run(site, new CheckCache(), DateTime.UtcNow)); break;
+                case "update": case "updatenotes": case "whatsnew": page = UpdateHost.ShotPage(o.Page, theme, o.Select); break;
+                case "watch": page = ShotWatchWindow(); break;
+                case "usage": page = new UsageForm(theme, Telemetry.Data, UsageData.SampleId); break;
                 case "reset":
                     List<Machine> pick = machines.SelectedItems;
                     if (pick.Count == 1)
@@ -840,7 +846,7 @@ namespace PxeVice
                 page.StartPosition = FormStartPosition.Manual;
                 page.Location = new Point(Left + 40, Top + 40);
                 string po = o.Page;
-                if (!o.Size.IsEmpty && po != null && (po.StartsWith("help-") || po == "health" || po == "reset" || po == "shortcuts" || po == "commandline" || po == "about")) page.Size = o.Size;
+                if (!o.Size.IsEmpty && po != null && (po.StartsWith("help-") || po == "health" || po == "reset" || po == "usage" || po == "shortcuts" || po == "commandline" || po == "about")) page.Size = o.Size;
                 page.Show(this);
             }
             if (palettePage)
@@ -879,6 +885,8 @@ namespace PxeVice
             c.Refresh();
             foreach (Control k in c.Controls) DrawNow(k);
         }
+
+        bool selectApplied;
 
         void Bind(SiteData d, bool quiet)
         {
@@ -949,6 +957,13 @@ namespace PxeVice
             firstRead = false;
             WaitBanner();
             SyncShell();
+            // After an update the new PxeVice is started with the machine that was selected.
+            if (Program.Start.Select != null && Program.Start.Shot == null && !selectApplied)
+            {
+                selectApplied = true;
+                foreach (Machine m in d.Machines)
+                    if (string.Equals(m.Name, Program.Start.Select, StringComparison.OrdinalIgnoreCase)) { SelectTab(TabMachines); Reveal(m); break; }
+            }
             AfterBind(d, quiet);
         }
 
@@ -1693,6 +1708,8 @@ namespace PxeVice
         void Run(ISite s, Plan plan, List<Machine> sel, string ticketText)
         {
             UsageCounter.Add("reset");
+            if (plan.Count(StepKind.DeleteDevice) > 0) UsageCounter.Add("reset_delete");
+            if (plan.Count(StepKind.RestartService) > 0) UsageCounter.Add("restart_pxe");
             if (!string.IsNullOrEmpty(ticketText)) UsageCounter.Add("ticket");
             ResetRunning = true;
             busy = true;

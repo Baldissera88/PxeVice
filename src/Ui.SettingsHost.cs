@@ -24,6 +24,11 @@ namespace PxeVice
         // Opens Settings on a subject, at a setting, and then does what the command says: "export", "import" or "changed".
         void OpenSettingsAt(string page, string setting, string then)
         {
+            if (newLayout)
+            {
+                ShowShellPage(ShellPages.Settings, PlaceState.Make("page", page, "setting", setting, "then", then), true);
+                return;
+            }
             UsageCounter.Add("settings");
             using (SettingsDialog d = new SettingsDialog(theme, site != null ? site.Info : null, page))
             {
