@@ -403,8 +403,6 @@ namespace PxeVice
     // What's new: each of the newest versions in its own card, newest first, and a line about the older ones.
     public sealed class NotesForm : PageForm
     {
-        public const int MaxVersions = 6;
-
         public NotesForm(Theme t, string caption, string title, string text, string notes) : base(caption, t)
         {
             Size = new Size(Dpi.S(720), Dpi.S(660));
@@ -414,7 +412,7 @@ namespace PxeVice
             if (list.Count == 0) { Add(new NotesCard(notes)); return; }
             // A window can only be so tall (32,767 pixels), and the whole changelog is taller than that: the newest versions are
             // shown, and the rest are one click away.
-            int shown = Math.Min(list.Count, MaxVersions);
+            int shown = Math.Min(list.Count, ReleaseNotes.MaxVersions);
             for (int i = 0; i < shown; i++)
             {
                 ReleaseNotes.NoteVersion v = list[i];
