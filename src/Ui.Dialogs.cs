@@ -339,51 +339,71 @@ namespace PxeVice
         }
     }
 
+    // About PxeVice, Keyboard shortcuts and Command line: pages with cards, opened from the Help menu.
     public sealed class AboutDialog : PageForm
     {
-        public AboutDialog(Theme t) : base("About PxeVice", t)
+        // Set by the main window: whether the shortcuts page lists the keys of the new layout.
+        public static bool LayoutKeys;
+        public const string AboutPart = "about", ShortcutsPart = "shortcuts", CommandLinePart = "commandline";
+
+        public static string TitleFor(string part)
+        {
+            return part == CommandLinePart ? "Command line" : part == ShortcutsPart ? "Keyboard shortcuts" : "About PxeVice";
+        }
+
+        public AboutDialog(Theme t) : this(t, AboutPart)
+        {
+        }
+
+        public AboutDialog(Theme t, string part) : base(TitleFor(part), t)
+        {
+            if (part == CommandLinePart)
+            {
+                Add(new SectionTitle("Command line"));
+                Add(new KeyTable(true, HelpTexts.CommandLine()));
+                Add(new SettingRow(Glyphs.Info, "Exit codes", HelpTexts.ExitCodes, null));
+                AddCopy(t, delegate { return HelpTexts.CommandLineText(); });
+            }
+            else if (part == ShortcutsPart)
+            {
+                Add(new SectionTitle("Keyboard shortcuts"));
+                Add(new KeyTable(false, HelpTexts.Shortcuts(LayoutKeys)));
+            }
+            else BuildAbout(t);
+        }
+
+        void BuildAbout(Theme t)
         {
             AboutHero hero = new AboutHero();
             hero.Version = "Version " + Cli.Version;
             hero.Detail = "Built " + Program.BuildDate;
             hero.Developer = Program.Developer;
-            hero.Blurb = "Shows every PXE boot from SMSPXE.log and what it got, checks why a machine is not offered a task sequence, and clears what the site keeps after a PXE boot, such as PXE flags and Unknown device records, so the machine can PXE boot again. A companion to LogVice, PolicyVice and TrackVice.";
+            hero.Blurb = HelpTexts.Blurb;
             hero.License = "Free to use under the Vice Tools License.";
             Add(hero);
-            Add(new SectionTitle("Command line"));
-            KeyTable cli = new KeyTable(true, Cli.Help);
-            Add(cli);
-            Add(new SettingRow(Glyphs.Info, "Exit codes", "0 when done, 1 on an error, and 2 when nothing was found for the machine, or for /check when something blocks PXE. Use Start-Process with -Wait -PassThru in PowerShell.", null));
-            Add(new SectionTitle("Keyboard shortcuts"));
-            Add(new KeyTable(false,
-                new string[] { "F5", "Read the site and SMSPXE.log again" },
-                new string[] { "Ctrl+W", "Start or stop watching" },
-                new string[] { "Ctrl+R", "Reset the selected machines" },
-                new string[] { "Ctrl+E", "Report of the selected machines for the ticket" },
-                new string[] { "Ctrl+F", "Search machines and PXE boots" },
-                new string[] { "Ctrl+1 to Ctrl+4", "Machines, PXE boots, PXE flags, Activity" },
-                new string[] { "Ctrl+L", "Open SMSPXE.log in LogVice" },
-                new string[] { "Ctrl+C", "Copy the selected row" },
-                new string[] { "Ctrl+,", "Settings" },
-                new string[] { "F1", "This page" },
-                new string[] { "Esc", "Clear the search, or close this page" }));
             Add(new SectionTitle("What PxeVice changes"));
             Add(new SettingRow(Glyphs.Shield, "Only on Reset, and only after you confirm", "Reading, watching, the PXE check and reports change nothing. A reset clears the PXE flag with Clear Required PXE Deployments, deletes Unknown device records, deletes the machine's rows in LastPXEAdvertisement and, when chosen, restarts the PXE service. Every change is written to " + ActivityLog.FilePath + ".", null));
             Add(new SettingRow(Glyphs2.Settings, "Permissions", "Rights in Configuration Manager to read devices, collections, deployments, task sequences, content status and the site's distribution points, and to delete devices. In the site database SELECT on v_R_System, v_Advertisement and v_Package, and SELECT and DELETE on LastPXEAdvertisement. Read access to SMSPXE.log on the PXE distribution points. Restarting the PXE service needs administrator rights on the distribution point.", null));
-
-            FlatButton bCopy = new FlatButton("Copy details", Glyphs.Copy);
-            bCopy.Dock = DockStyle.Left;
-            bCopy.ApplyTheme(t);
-            bCopy.Click += Safe.Wrap(delegate
+            Add(new SettingRow(Glyphs2.Keyboard, "Keys and the command line", "Keyboard shortcuts and Command line are in the Help menu, each on a page of its own.", null));
+            AddCopy(t, delegate
             {
                 StringBuilder b = new StringBuilder();
                 b.Append("PxeVice ").Append(Cli.Version).Append(" (built ").Append(Program.BuildDate).Append(") by ").Append(Program.Developer).Append("\r\n");
                 b.Append("Windows: ").Append(Program.OsVersion()).Append("\r\n");
                 b.Append(".NET: ").Append(Environment.Version).Append(Environment.Is64BitProcess ? ", 64-bit" : ", 32-bit").Append("\r\n");
                 b.Append("User: ").Append(Cli.UserName).Append(Program.IsAdmin ? " (administrator)" : "").Append("\r\n");
-                b.Append("Program: ").Append(Program.Location).Append("\r\n\r\n").Append(cli.AsText());
-                bCopy.Text = Menus.Copy(b.ToString()) ? "Copied" : "Clipboard busy";
+                b.Append("Program: ").Append(Program.Location).Append("\r\n");
+                return b.ToString();
             });
+        }
+
+        // A Copy button at the left of the footer. text gives what is copied.
+        void AddCopy(Theme t, Func<string> text)
+        {
+            FlatButton bCopy = new FlatButton("Copy details", Glyphs.Copy);
+            bCopy.Dock = DockStyle.Left;
+            bCopy.ApplyTheme(t);
+            bCopy.Click += Safe.Wrap(delegate { bCopy.Text = Menus.Copy(text()) ? "Copied" : "Clipboard busy"; });
             footer.Controls.Add(bCopy);
         }
     }

@@ -85,6 +85,9 @@ namespace PxeVice
         bool navigating;
         readonly List<Control> bars = new List<Control>();
         readonly TextBox search = new TextBox();
+        // The bar over the Machines list with the search box and Clear filters, which the new layout does not show.
+        Panel filtersBar;
+        FlowLayoutPanel filtersFlow;
         readonly System.Windows.Forms.Timer searchTimer = new System.Windows.Forms.Timer();
 
         public MainForm(bool demoMode)
@@ -113,10 +116,13 @@ namespace PxeVice
             themed.Add(busyBar);
             Controls.Add(header);
             Controls.Add(statusBar);
+            BuildShell();
+            BuildPalette();
             theme = Theme.Named(Program.ThemeOverride ?? Theme.SavedName());
             ApplyTheme();
-            tabs.SelectedChanged += Safe.Wrap(delegate { ShowView(); });
+            tabs.SelectedChanged += Safe.Wrap(delegate { if (!newLayout) ShowView(); });
             ShowView();
+            StartLayout();
             ShowMachine(null);
             ShowRequest(null);
             watchTimer.Tick += Safe.Wrap(delegate { if (!busy) Reload(true); });
@@ -151,21 +157,23 @@ namespace PxeVice
             toolbar.FlowDirection = FlowDirection.LeftToRight;
             toolbar.Padding = new Padding(0, Dpi.S(6), Dpi.S(12), 0);
 
-            bRefresh = Button("Refresh", Glyphs.Refresh, delegate { Reload(false); });
+            bRefresh = Button("Refresh", Glyphs.Refresh, delegate { RefreshAll(); });
             bWatch = Button("Watch", Glyphs.Watch, delegate { SetWatch(!watching); });
             bReset = Button("Reset", Glyphs2.Reset, delegate { ResetSelected(); });
             bExport = Button("Export", Glyphs.Export, delegate { ExportMenu(); });
-            bPxeLog = Button("SMSPXE.log", Glyphs.Log, delegate { PxeLogMenu(null); });
-            bSite = Button("Site", Glyphs3.Server, delegate { SiteMenu(); });
+            bPxeLog = Button("SMSPXE.log", Glyphs.Log, delegate { PxeLogMenu(null, bPxeLog, new Point(0, bPxeLog.Height)); });
+            bSite = Button("Site", Glyphs3.Server, delegate { SiteMenu(bSite, new Point(0, bSite.Height)); });
             bTheme = Button("", Glyphs.Theme, delegate { CycleTheme(); });
             bSettings = Button("", Glyphs2.Settings, delegate { OpenSettings(); });
-            bHelp = Button("", Glyphs2.Help, delegate { HelpMenu(); });
+            bHelp = Button("", Glyphs2.Help, delegate { HelpMenu(bHelp, new Point(0, bHelp.Height)); });
             if (Fonts.Icons == null)
             {
                 bTheme.Text = "Theme";
                 bSettings.Text = "Settings";
                 bHelp.Text = "Help";
             }
+            bExport.Tag = "export";
+            bTheme.Tag = "theme";
             Tip(bRefresh, "Read the site and SMSPXE.log again (F5)");
             Tip(bWatch, "Read again every few seconds, and show new PXE boots as they come (Ctrl+W)");
             Tip(bReset, "Clear what is left of the selected machines, so they can PXE boot again (Ctrl+R)");
@@ -205,8 +213,8 @@ namespace PxeVice
             chips.WrapContents = false;
             cMachines = Chip("Machines", 0, delegate { Filter(null); });
             cNotServiced = Chip("Not serviced", 2, delegate { Filter(FilterNotServiced); });
-            cRequests = Chip("PXE boots", 0, delegate { tabs.Selected = TabRequests; });
-            cFlags = Chip("PXE flags", 0, delegate { tabs.Selected = TabFlags; });
+            cRequests = Chip("PXE boots", 0, delegate { SelectTab(TabRequests); });
+            cFlags = Chip("PXE flags", 0, delegate { SelectTab(TabFlags); });
             cUnknown = Chip("Unknown computers", 1, delegate { Filter(FilterUnknown); });
             cRecords = Chip("Unknown device records", 2, delegate { Filter(FilterRecords); });
             cDeleted = Chip("Deleted devices", 1, delegate { Filter(FilterDeleted); });
@@ -244,9 +252,11 @@ namespace PxeVice
         {
             // Machines
             Panel filters = new Panel();
+            filtersBar = filters;
             filters.Dock = DockStyle.Top;
             filters.Height = Dpi.S(44);
             FlowLayoutPanel fl = new FlowLayoutPanel();
+            filtersFlow = fl;
             fl.Dock = DockStyle.Fill;
             fl.WrapContents = false;
             search.Width = Dpi.S(360);
@@ -255,8 +265,20 @@ namespace PxeVice
             search.Margin = new Padding(0, Dpi.S(6), Dpi.S(10), 0);
             search.HandleCreated += delegate { Cue(search, "Search name, MAC address, SMBIOS GUID or deployment (Ctrl+F)"); };
             searchTimer.Interval = 200;
-            searchTimer.Tick += Safe.Wrap(delegate { searchTimer.Stop(); BindMachines(); BindRequests(); });
+            searchTimer.Tick += Safe.Wrap(delegate { searchTimer.Stop(); BindMachines(); BindRequests(); Visited(); });
             search.TextChanged += delegate { searchTimer.Stop(); searchTimer.Start(); };
+            // In the new layout the search is in the top bar on every page: Enter on a page without the lists shows the Machines.
+            search.KeyDown += delegate (object s, KeyEventArgs e)
+            {
+                if (e.KeyCode != Keys.Enter || !newLayout) return;
+                e.Handled = e.SuppressKeyPress = true;
+                searchTimer.Stop();
+                BindMachines();
+                BindRequests();
+                int tab = CurrentTab();
+                if (tab != TabMachines && tab != TabRequests) SelectTab(TabMachines);
+                Visited();
+            };
             fl.Controls.Add(search);
             FlatButton clear = new FlatButton("Clear filters", null);
             clear.Compact = true;
@@ -282,7 +304,7 @@ namespace PxeVice
                 if (m.Kind == MachineKinds.Deleted) return theme.WarnFg;
                 return Color.Empty;
             };
-            machines.SelectionChanged += delegate { ShowMachine(machines.SelectedItems); OpenedMachine(machines.SelectedItems); Visited(); };
+            machines.SelectionChanged += delegate { ShowMachine(machines.SelectedItems); OpenedMachine(machines.SelectedItems); Visited(); SyncShell(); };
             machines.EmptyText = "Nothing is left behind, and no PXE boot went unserviced.";
             machines.MenuExtras = delegate (ContextMenuStrip m, Machine x)
             {
@@ -329,7 +351,7 @@ namespace PxeVice
                 if (r.Outcome == RequestOutcome.Open) return Color.Empty;
                 return theme.ErrFg;
             };
-            requests.SelectionChanged += delegate { ShowRequest(requests.Current); };
+            requests.SelectionChanged += delegate { ShowRequest(requests.Current); if (newLayout) Visited(); };
             requests.EmptyText = "No PXE boots in SMSPXE.log in this time. Boot a machine from the network, with Watch on.";
             requests.MenuExtras = delegate (ContextMenuStrip m, PxeRequest r)
             {
@@ -346,7 +368,7 @@ namespace PxeVice
             bRequestMachine.Dock = DockStyle.Right;
             bRequestMachine.Click += Safe.Wrap(delegate { if (requests.Current != null) ShowMachineOf(requests.Current); });
             bRequestLog.Dock = DockStyle.Left;
-            bRequestLog.Click += Safe.Wrap(delegate { if (requests.Current != null) PxeLogMenu(requests.Current.Server); });
+            bRequestLog.Click += Safe.Wrap(delegate { if (requests.Current != null) PxeLogMenu(requests.Current.Server, bRequestLog, new Point(0, bRequestLog.Height)); });
             bRequestReset.Dock = DockStyle.Right;
             bRequestReset.Click += Safe.Wrap(delegate
             {
@@ -355,7 +377,7 @@ namespace PxeVice
                 Machine m = MachineOf(requests.Current);
                 if (m == null) { Status("The machine is not on the Machines tab. Its last boot may be older than the time set in Settings."); return; }
                 ShowMachineOf(requests.Current);
-                tabs.Selected = TabMachines;
+                SelectTab(TabMachines);
                 ResetSelected();
             });
             themed.Add(bRequestMachine);
@@ -420,6 +442,7 @@ namespace PxeVice
             views[TabOverview] = overview;
             overview.Dock = DockStyle.Fill;
             themed.Add(overview);
+            overview.LayoutClicked += Safe.Wrap(delegate { SetLayoutLater(!newLayout, true); });
             foreach (Control v in views)
             {
                 v.Visible = false;
@@ -465,6 +488,9 @@ namespace PxeVice
         void Tip(Control c, string text)
         {
             tips.SetToolTip(c, text);
+            // A button with only an icon has no text for a screen reader: the first words of its tooltip are its name.
+            FlatButton b = c as FlatButton;
+            if (b != null && string.IsNullOrEmpty(b.Text)) b.AccessibleName = AccessText.FromTip(text);
         }
 
         public static void Cue(TextBox box, string text)
@@ -567,6 +593,7 @@ namespace PxeVice
             foreach (IThemed x in themed) x.ApplyTheme(t);
             bResetSelected.BackColor = bCopyDetail.BackColor = bRequestMachine.BackColor = bRequestReset.BackColor = bRequestLog.BackColor = t.Card;
             BannerColors();
+            ApplyShellTheme();
             try
             {
                 int dark = t.IsDark ? 1 : 0;
@@ -651,8 +678,7 @@ namespace PxeVice
             watching = on;
             bWatch.Checked = on;
             bWatch.Primary = on;
-            bWatch.Text = on ? "Watching" : "Watch";
-            bWatch.AutoWidth();
+            ApplyButtonLabels();
             bWatch.ApplyTheme(theme);
             watchTimer.Interval = Math.Max(3, Prefs.GetInt("WatchSeconds", 10)) * 1000;
             watchTimer.Enabled = on;
@@ -671,6 +697,7 @@ namespace PxeVice
             }
             busy = true;
             bRefresh.Enabled = false;
+            UpdateResetState();
             ReadStarted(quiet);
             if (!quiet)
             {
@@ -715,6 +742,7 @@ namespace PxeVice
                     // A hook may show the failure its own way; then the banner and the status line are skipped.
                     bool handled = false;
                     ReadFailed(err, connectFailed, quiet, ref handled);
+                    UpdateResetState();
                     if (!handled)
                     {
                         string where = connectFailed ? "Could not connect to " + (Prefs.Get("SiteServer", null) ?? Environment.MachineName) : "Could not read " + (s != null ? s.Info.Database + " on " + s.Info.SqlServer : "the site");
@@ -742,6 +770,8 @@ namespace PxeVice
                 quietPending = false;
                 Reload(true);
             }
+            else StartHealthWaiting();
+            SyncShell();
         }
 
         bool shotStarted;
@@ -753,17 +783,33 @@ namespace PxeVice
             shotStarted = true;
             StartOptions o = Program.Start;
             if (!o.Size.IsEmpty) ClientSize = o.Size;
-            if (o.Tab >= 0) tabs.Selected = o.Tab;
-            if (o.Select != null && data != null)
+            bool shellPage = newLayout && ShellPages.Is(o.Page);
+            bool palettePage = o.Page == "palette";
+            // --select picks a machine, except for the pages where it is a text or a subject.
+            bool pickMachine = o.Select != null && data != null && !palettePage && o.Page != "settings";
+            if (newLayout && o.Page == null && o.Tab >= 0) ShowShellPage(ShellPages.NewPageOf(o.Tab), null, true);
+            else if (!newLayout && o.Tab >= 0) tabs.Selected = o.Tab;
+            if (pickMachine)
             {
-                tabs.Selected = TabMachines;
+                SelectTab(TabMachines);
                 foreach (Machine m in data.Machines)
                     if (m.Name.IndexOf(o.Select, StringComparison.OrdinalIgnoreCase) >= 0 || m.AllMacs.Exists(delegate (string x) { return x.IndexOf(o.Select, StringComparison.OrdinalIgnoreCase) >= 0; })) { Reveal(m); break; }
             }
+            if (shellPage)
+            {
+                ShowShellPage(o.Page, o.Page == ShellPages.Settings && o.Select != null ? PlaceState.Make("page", o.Select) : null, true);
+                ShotRequest r = new ShotRequest();
+                r.Select = o.Select;
+                r.Tab = o.Tab;
+                r.Offline = o.Offline;
+                if (activePage != null) activePage.Shot(r);
+            }
             Form page = null;
-            switch (o.Page)
+            switch (shellPage ? null : o.Page)
             {
                 case "about": page = new AboutDialog(theme); break;
+                case "shortcuts": page = new AboutDialog(theme, AboutDialog.ShortcutsPart); break;
+                case "commandline": page = new AboutDialog(theme, AboutDialog.CommandLinePart); break;
                 case "settings": SettingsDialog.RememberPage = false; page = new SettingsDialog(theme, site != null ? site.Info : null, o.Select); break;
                 case "help-problem":
                     ProblemDialog pd = new ProblemDialog(theme, MakeProblem());
@@ -776,7 +822,7 @@ namespace PxeVice
                     page = fd;
                     break;
                 case "help-author": page = new TellAuthorDialog(theme); break;
-                case "help": HelpMenu(); break;
+                case "help": HelpMenu(newLayout ? (Control)sidebar : bHelp, newLayout ? new Point(sidebar.Width, sidebar.Height - Dpi.S(150)) : new Point(0, bHelp.Height)); break;
                 case "health": page = new HealthDialog(theme, Health.Run(site, new CheckCache(), DateTime.UtcNow)); break;
                 case "reset":
                     List<Machine> pick = machines.SelectedItems;
@@ -793,8 +839,17 @@ namespace PxeVice
             {
                 page.StartPosition = FormStartPosition.Manual;
                 page.Location = new Point(Left + 40, Top + 40);
-                if (!o.Size.IsEmpty && o.Page != null && (o.Page.StartsWith("help-") || o.Page == "health" || o.Page == "reset")) page.Size = o.Size;
+                string po = o.Page;
+                if (!o.Size.IsEmpty && po != null && (po.StartsWith("help-") || po == "health" || po == "reset" || po == "shortcuts" || po == "commandline" || po == "about")) page.Size = o.Size;
                 page.Show(this);
+            }
+            if (palettePage)
+            {
+                // Once the window is drawn, because the palette lies over a picture of it.
+                System.Windows.Forms.Timer pt = new System.Windows.Forms.Timer();
+                pt.Interval = 500;
+                pt.Tick += delegate { pt.Stop(); pt.Dispose(); DrawNow(this); OpenPalette(o.Select ?? ""); DrawNow(palette); };
+                pt.Start();
             }
             // Keep the pointer out of the picture, so nothing shows as hovered.
             try { Cursor.Position = new Point(Screen.PrimaryScreen.Bounds.Right - 2, Screen.PrimaryScreen.Bounds.Bottom - 2); } catch (Exception) { }
@@ -816,6 +871,13 @@ namespace PxeVice
                 Close();
             };
             t.Start();
+        }
+
+        static void DrawNow(Control c)
+        {
+            if (!c.Visible) return;
+            c.Refresh();
+            foreach (Control k in c.Controls) DrawNow(k);
         }
 
         void Bind(SiteData d, bool quiet)
@@ -886,6 +948,7 @@ namespace PxeVice
             }
             firstRead = false;
             WaitBanner();
+            SyncShell();
             AfterBind(d, quiet);
         }
 
@@ -1051,7 +1114,8 @@ namespace PxeVice
             Banner("Waiting for the next PXE boot of " + string.Join(", ", names.ToArray()) + (watching ? ". Restart it and boot from the network." : ". Turn on Watch, then boot it from the network."), false, "Stop waiting");
         }
 
-        void Filter(string f)
+        // The chip that is selected; the list is not bound here.
+        void SetFilterState(string f)
         {
             chipFilter = f;
             cMachines.Selected = f == null && data != null;
@@ -1060,8 +1124,14 @@ namespace PxeVice
             cRecords.Selected = f == FilterRecords;
             cDeleted.Selected = f == FilterDeleted;
             foreach (Control c in chips.Controls) c.Invalidate();
-            tabs.Selected = TabMachines;
+        }
+
+        void Filter(string f)
+        {
+            SetFilterState(f);
+            SelectTab(TabMachines);
             BindMachines();
+            Visited();
         }
 
         string machineSignature = "", requestSignature = "", flagSignature = "";
@@ -1185,12 +1255,20 @@ namespace PxeVice
             return r.IsUnknownComputer ? "Unknown computer" : r.ItemKey > 0 ? "Device " + r.ItemKey.ToString(Inv) : "";
         }
 
+        // The classic layout: the tab that is selected shows its view.
         void ShowView()
         {
             for (int i = 0; i < views.Length; i++) views[i].Visible = i == tabs.Selected;
             views[tabs.Selected].BringToFront();
             if (tabs.Selected == TabOverview) RefreshOverview();
             Visited();
+        }
+
+        // Shows a list: the tab in the classic layout, the page in the new one.
+        void SelectTab(int tab)
+        {
+            if (newLayout) ShowShellPage(ShellPages.NewPageOf(tab), null, true);
+            else tabs.Selected = tab;
         }
 
         void ShowMachineOf(PxeFlag f)
@@ -1232,7 +1310,7 @@ namespace PxeVice
             searchTimer.Stop();
             BindMachines();
             BindRequests();
-            tabs.Selected = TabRequests;
+            SelectTab(TabRequests);
         }
 
         void Status(string text)
@@ -1360,8 +1438,7 @@ namespace PxeVice
             r.SelectionIndent = Dpi.S(12);
             r.SelectionRightIndent = Dpi.S(8);
             int n = sel == null ? 0 : sel.Count;
-            bResetSelected.Enabled = n > 0 && !busy;
-            bReset.Enabled = n > 0 && !busy;
+            UpdateResetState();
             bCopyDetail.Enabled = n == 1;
             bResetSelected.Text = n > 1 ? "Reset " + n + " machines" : "Reset";
             bResetSelected.AutoWidth();
@@ -1495,7 +1572,7 @@ namespace PxeVice
             r.SelectionIndent = Dpi.S(12);
             r.SelectionRightIndent = Dpi.S(8);
             bRequestMachine.Enabled = q != null && MachineOf(q) != null;
-            bRequestReset.Enabled = q != null && MachineOf(q) != null && !busy;
+            bRequestReset.Enabled = q != null && MachineOf(q) != null && !busy && !Offline;
             bRequestLog.Enabled = q != null;
             if (q == null)
             {
@@ -1544,8 +1621,22 @@ namespace PxeVice
 
         // ---------- reset ----------
 
+        // Reset is on with a machine selected, when nothing else runs and the site can be reached.
+        void UpdateResetState()
+        {
+            int n = machines.SelectedItems == null ? 0 : machines.SelectedItems.Count;
+            bool on = n > 0 && !busy && !Offline;
+            bResetSelected.Enabled = on;
+            bReset.Enabled = on;
+            string tip = Offline ? OfflineResetReason : "Clear what is left of the selected machines, so they can PXE boot again (Ctrl+R)";
+            if (tips.GetToolTip(bReset) != tip) Tip(bReset, tip);
+        }
+
+        const string OfflineResetReason = "No connection to the site.";
+
         void ResetSelected()
         {
+            if (Offline) { Status(OfflineResetReason + " Reset is off until PxeVice reads the site again."); return; }
             if (busy || site == null || data == null) return;
             List<Machine> sel = machines.SelectedItems;
             if (sel.Count == 0)
@@ -1676,7 +1767,7 @@ namespace PxeVice
             else if (failed > 0)
             {
                 Status(failed + (failed == 1 ? " change" : " changes") + " failed. See the Activity tab.");
-                tabs.Selected = TabActivity;
+                SelectTab(TabActivity);
             }
             else pendingDoneMessage = done == null || done.Count == 0 ? "Nothing was changed." : "Done: " + done.Count + (done.Count == 1 ? " change" : " changes") + ". Now boot the machine from the network: PxeVice tells what it gets.";
             Reload(false);
@@ -1773,7 +1864,7 @@ namespace PxeVice
 
         // ---------- sites ----------
 
-        void SiteMenu()
+        void SiteMenu(Control anchor, Point at)
         {
             if (demo)
             {
@@ -1795,7 +1886,7 @@ namespace PxeVice
             Menus.Add(m, "This computer", delegate { UseSite(here); }).Checked = current == null && string.IsNullOrEmpty(Prefs.Get("SiteServer", null));
             Menus.Add(m, "Save this site as…", delegate { SaveSite(); }).Enabled = site != null;
             Menus.Add(m, "Sites in Settings…", delegate { OpenSettings(); });
-            m.Show(bSite, new Point(0, bSite.Height));
+            m.Show(anchor, at);
         }
 
         void UseSite(SavedSite s)
@@ -1827,6 +1918,7 @@ namespace PxeVice
             if (site != null) site.Dispose();
             site = null;
             data = null;
+            IShellPage hp; if (shellPages.TryGetValue(ShellPages.Health, out hp) && hp is V3HealthPage) ((V3HealthPage)hp).Forget();
             store = new PxeLogStore();
             cache = new CheckCache();
             cacheUtc = DateTime.MinValue;
@@ -1844,7 +1936,7 @@ namespace PxeVice
 
         // ---------- LogVice ----------
 
-        void PxeLogMenu(string only)
+        void PxeLogMenu(string only, Control anchor, Point at)
         {
             if (site == null)
             {
@@ -1868,7 +1960,7 @@ namespace PxeVice
                 string server = s;
                 Menus.Add(m, server, delegate { OpenPxeLog(server); });
             }
-            m.Show(bPxeLog, new Point(0, bPxeLog.Height));
+            m.Show(anchor, at);
         }
 
         void OpenPxeLog(string server)
@@ -1969,33 +2061,61 @@ namespace PxeVice
 
         // ---------- dialogs ----------
 
+        // Settings: the page in the new layout, the window in the classic one.
         void OpenSettings()
         {
-            UsageCounter.Add("settings");
-            using (SettingsDialog d = new SettingsDialog(theme, site != null ? site.Info : null))
+            OpenSettingsAt(null, null);
+        }
+
+        // Settings at a subject, and at a setting of it.
+        void OpenSettingsAt(string page, string setting)
+        {
+            if (newLayout)
             {
+                ShowShellPage(ShellPages.Settings, PlaceState.Make("page", page, "setting", setting), true);
+                return;
+            }
+            OpenSettingsDialog(page, setting);
+        }
+
+        // The window of Settings, with the layout it was opened in. The layout the user picks in it is used when it closes.
+        void OpenSettingsDialog(string page, string setting)
+        {
+            UsageCounter.Add("settings");
+            string layoutBefore = Prefs.Get(LayoutChoice.PrefKey, null);
+            using (SettingsDialog d = new SettingsDialog(theme, site != null ? site.Info : null, page))
+            {
+                if (setting != null && page != null) d.ShowPage(page, setting);
+                d.LayoutNow = newLayout ? LayoutChoice.New : LayoutChoice.Classic;
                 WireSettings(d);
+                WireLayout(d, false);
                 d.ShowDialog(this);
                 AfterSettings(d);
             }
+            LayoutMayHaveChanged(layoutBefore);
         }
 
-        // Help: the GitHub page, Report a problem, Suggest a feature, Tell the author, About.
-        void HelpMenu()
+        // Help: the GitHub page, Report a problem, Suggest a feature, Tell the author, the keys, the command line, About.
+        void HelpMenu(Control anchor, Point at)
         {
             ContextMenuStrip m = Menus.New(theme);
             Menus.Add(m, "PXE health of the site\u2026", delegate { OpenHealth(); });
             Menus.Separator(m);
             Menus.Add(m, "PxeVice on GitHub", delegate { OpenUrl("https://github.com/" + Updater.Repo); });
             Menus.Separator(m);
-            Menus.Add(m, "Report a problem…", delegate { OpenProblem(); });
-            Menus.Add(m, "Suggest a feature…", delegate { using (FeatureDialog d = new FeatureDialog(theme)) d.ShowDialog(this); });
-            Menus.Add(m, "Tell the author you use PxeVice…", delegate { using (TellAuthorDialog d = new TellAuthorDialog(theme)) d.ShowDialog(this); });
+            Menus.Add(m, "Report a problem\u2026", delegate { OpenProblem(); });
+            Menus.Add(m, "Suggest a feature\u2026", delegate { using (FeatureDialog d = new FeatureDialog(theme)) d.ShowDialog(this); });
+            Menus.Add(m, "Tell the author you use PxeVice\u2026", delegate { using (TellAuthorDialog d = new TellAuthorDialog(theme)) d.ShowDialog(this); });
             HelpMenuUpdate(m);
             HelpMenuOps(m);
             Menus.Separator(m);
-            Menus.Add(m, "About PxeVice and the command line  (F1)", delegate { About(); });
-            m.Show(bHelp, new Point(0, bHelp.Height));
+            Menus.Add(m, "Keyboard shortcuts", delegate { ShowHelpPage(AboutDialog.ShortcutsPart); });
+            Menus.Add(m, "Command line", delegate { ShowHelpPage(AboutDialog.CommandLinePart); });
+            if (LayoutChoice.CanSwitch(layoutPolicy))
+                Menus.Add(m, newLayout ? "Classic layout" : "Try the new layout", delegate { SetLayoutLater(!newLayout, true); });
+            Menus.Separator(m);
+            Menus.Add(m, "About PxeVice  (F1)", delegate { About(); });
+            m.Show(anchor, at);
         }
 
         void OpenUrl(string url)
@@ -2034,7 +2154,13 @@ namespace PxeVice
 
         void About()
         {
-            using (AboutDialog d = new AboutDialog(theme)) d.ShowDialog(this);
+            ShowHelpPage(AboutDialog.AboutPart);
+        }
+
+        // About PxeVice, Keyboard shortcuts or Command line, in a window of their own.
+        void ShowHelpPage(string part)
+        {
+            using (AboutDialog d = new AboutDialog(theme, part)) d.ShowDialog(this);
         }
 
         // ---------- window ----------
@@ -2043,27 +2169,40 @@ namespace PxeVice
         {
             try
             {
+                if (palette != null && palette.IsOpen && PaletteKey(keyData)) return true;
                 bool opsHandled = false;
                 OpsKey(keyData, ref opsHandled);
                 if (opsHandled) return true;
+                if (activePage != null && activePage.HandleKey(keyData)) return true;
+                if (newLayout)
+                {
+                    string page = ShellKeys.PageOf((int)keyData);
+                    if (page != null) { ShowShellPage(page, null, true); return true; }
+                    if (keyData == (Keys.Control | Keys.B)) { ToggleSidebar(); return true; }
+                }
+                int cycle = ShellKeys.CycleOf((int)keyData);
+                if (cycle != 0) { CycleView(cycle); return true; }
                 switch (keyData)
                 {
-                    case Keys.F5: Reload(false); return true;
+                    case Keys.F5: RefreshAll(); return true;
                     case Keys.F1: About(); return true;
+                    case Keys.Control | Keys.K:
+                    case Keys.Control | Keys.P: TogglePalette(); return true;
                     case Keys.Control | Keys.W: SetWatch(!watching); return true;
                     case Keys.Control | Keys.R: ResetSelected(); return true;
                     case Keys.Control | Keys.E: ExportReport(); return true;
-                    case Keys.Control | Keys.L: PxeLogMenu(null); return true;
+                    case Keys.Control | Keys.L: PxeLogMenuHere(); return true;
                     case Keys.Control | Keys.Oemcomma: OpenSettings(); return true;
-                    case Keys.Control | Keys.D1: tabs.Selected = TabOverview; return true;
-                    case Keys.Control | Keys.D2: tabs.Selected = TabMachines; return true;
-                    case Keys.Control | Keys.D3: tabs.Selected = TabRequests; return true;
-                    case Keys.Control | Keys.D4: tabs.Selected = TabFlags; return true;
-                    case Keys.Control | Keys.D5: tabs.Selected = TabActivity; return true;
+                    case Keys.Control | Keys.D1: SelectTab(TabOverview); return true;
+                    case Keys.Control | Keys.D2: SelectTab(TabMachines); return true;
+                    case Keys.Control | Keys.D3: SelectTab(TabRequests); return true;
+                    case Keys.Control | Keys.D4: SelectTab(TabFlags); return true;
+                    case Keys.Control | Keys.D5: SelectTab(TabActivity); return true;
                     case Keys.Alt | Keys.Left: GoBack(); return true;
                     case Keys.Alt | Keys.Right: GoForward(); return true;
                     case Keys.Control | Keys.F:
-                        tabs.Selected = TabMachines;
+                        // In the new layout the search is in the top bar, on every page.
+                        if (!newLayout) SelectTab(TabMachines);
                         search.Focus();
                         search.SelectAll();
                         return true;
@@ -2078,6 +2217,28 @@ namespace PxeVice
                 return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        // Ctrl+Tab and Ctrl+PgDn go on (dir 1), Ctrl+Shift+Tab and Ctrl+PgUp go back (dir -1): the next tab, or the next page.
+        void CycleView(int dir)
+        {
+            if (newLayout) ShowShellPage(ShellPages.Cycle(activeId, dir), null, true);
+            else tabs.Selected = KeyNav.Step(5, tabs.Selected, dir > 0 ? NavKey.Next : NavKey.Previous, true);
+        }
+
+        // F5 and the Refresh button: the site again, and the page when it reads something of its own.
+        void RefreshAll()
+        {
+            Reload(false);
+            if (activePage != null) activePage.RefreshPage();
+        }
+
+        void PxeLogMenuHere()
+        {
+            if (!newLayout) { PxeLogMenu(null, bPxeLog, new Point(0, bPxeLog.Height)); return; }
+            Rectangle r = sidebar.BoundsOf(ShellSidebar.PxeLog);
+            if (r.IsEmpty) r = sidebar.BoundsOf(ShellSidebar.Tools);
+            PxeLogMenu(null, sidebar, new Point(r.Right + Dpi.S(4), r.Top));
         }
 
         void LoadBounds()

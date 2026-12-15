@@ -6,29 +6,41 @@ namespace PxeVice
     using System.Threading;
     using System.Windows.Forms;
 
+    // The cards of a PXE health result, for the window and for the page of the new layout.
+    public static class HealthCards
+    {
+        // again: a button for the card at the top ("Check again"), or null. copy: the button of the last card.
+        public static List<Control> Make(List<HealthItem> items, FlatButton copy, FlatButton again)
+        {
+            List<Control> l = new List<Control>();
+            int problems = Health.Problems(items);
+            HealthState worst = Health.Worst(items);
+            SettingRow head = new SettingRow(worst == HealthState.Problem ? Glyphs3.Warning : worst == HealthState.Ok ? Glyphs3.Accept : Glyphs.Info,
+                worst == HealthState.Problem ? problems + (problems == 1 ? " thing stops PXE for every machine" : " things stop PXE for every machine") : worst == HealthState.Ok ? "Everything PxeVice can see is in place" : "Nothing is wrong, but some things are not known",
+                worst == HealthState.Problem ? "Fix these first. A single machine cannot PXE boot while they are wrong." : worst == HealthState.Ok ? "These are the site-wide conditions for a PXE boot. A single machine can still be held back by a flag or a record, which Check shows." : "Items marked not known could not be read with this account. They are not counted as problems.", again == null ? null : new ButtonStrip(again));
+            if (worst == HealthState.Problem) { head.Danger = true; head.RiskTag = "Problem"; }
+            l.Add(head);
+            l.Add(new SectionTitle("Checks"));
+            foreach (HealthItem h in items)
+            {
+                string glyph = h.State == HealthState.Ok ? Glyphs3.Accept : h.State == HealthState.Problem ? Glyphs3.Warning : Glyphs.Info;
+                SettingRow r = new SettingRow(glyph, h.Title, h.Detail + (h.State != HealthState.Ok && h.ToDo != null ? " " + h.ToDo : ""), null);
+                if (h.State == HealthState.Problem) { r.Danger = true; r.RiskTag = "Problem"; }
+                l.Add(r);
+            }
+            l.Add(new SettingRow(Glyphs.Copy, "Copy the result", "As plain text, for a ticket or a message.", new ButtonStrip(copy)));
+            return l;
+        }
+    }
+
     // The PXE health of the site: what has to be in place for any machine to PXE boot.
     public sealed class HealthDialog : PageForm
     {
         public HealthDialog(Theme t, List<HealthItem> items) : base("PXE health", t)
         {
             Size = new Size(Dpi.S(760), Dpi.S(700));
-            int problems = Health.Problems(items);
-            HealthState worst = Health.Worst(items);
-            SettingRow head = new SettingRow(worst == HealthState.Problem ? Glyphs3.Warning : worst == HealthState.Ok ? Glyphs3.Accept : Glyphs.Info,
-                worst == HealthState.Problem ? problems + (problems == 1 ? " thing stops PXE for every machine" : " things stop PXE for every machine") : worst == HealthState.Ok ? "Everything PxeVice can see is in place" : "Nothing is wrong, but some things are not known",
-                worst == HealthState.Problem ? "Fix these first. A single machine cannot PXE boot while they are wrong." : worst == HealthState.Ok ? "These are the site-wide conditions for a PXE boot. A single machine can still be held back by a flag or a record, which Check shows." : "Items marked not known could not be read with this account. They are not counted as problems.", null);
-            if (worst == HealthState.Problem) { head.Danger = true; head.RiskTag = "Problem"; }
-            Add(head);
-            Add(new SectionTitle("Checks"));
-            foreach (HealthItem h in items)
-            {
-                string glyph = h.State == HealthState.Ok ? Glyphs3.Accept : h.State == HealthState.Problem ? Glyphs3.Warning : Glyphs.Info;
-                SettingRow r = new SettingRow(glyph, h.Title, h.Detail + (h.State != HealthState.Ok && h.ToDo != null ? " " + h.ToDo : ""), null);
-                if (h.State == HealthState.Problem) { r.Danger = true; r.RiskTag = "Problem"; }
-                Add(r);
-            }
             FlatButton copy = SmallButton("Copy as text", delegate { try { Clipboard.SetText(Health.AsText(items)); } catch (Exception) { } });
-            Add(new SettingRow(Glyphs.Copy, "Copy the result", "As plain text, for a ticket or a message.", new ButtonStrip(copy)));
+            foreach (Control c in HealthCards.Make(items, copy, null)) Add(c);
         }
     }
 
@@ -36,6 +48,7 @@ namespace PxeVice
     {
         void OpenHealth()
         {
+            if (newLayout) { ShowShellPage(ShellPages.Health, null, true); return; }
             if (site == null || busy) return;
             UsageCounter.Add("health");
             ISite s = site;

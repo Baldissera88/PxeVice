@@ -175,6 +175,12 @@ namespace PxeVice
             at = list.Count - 1;
         }
 
+        public void Clear()
+        {
+            list.Clear();
+            at = -1;
+        }
+
         public NavEntry Back()
         {
             if (!CanBack) return null;

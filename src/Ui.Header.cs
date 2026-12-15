@@ -40,7 +40,7 @@ namespace PxeVice
 
         void FitHeader()
         {
-            if (fitting || bMore == null || header.ClientSize.Width <= 0) return;
+            if (newLayout || fitting || bMore == null || header.ClientSize.Width <= 0) return;
             fitting = true;
             try
             {

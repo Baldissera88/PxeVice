@@ -5,23 +5,24 @@ namespace PxeVice
     using System.Drawing;
     using System.Windows.Forms;
 
-    // The home page: what the last day looked like, what needs a look, and where to go next.
-    public sealed class OverviewView : Panel, IThemed
+    // A scrolling column of cards, made again by Fill. The Overview and the Health page are built on it.
+    public class ColumnView : Panel, IThemed
     {
-        Theme theme;
-        readonly List<Control> items = new List<Control>();
-        readonly Panel col = new Panel();
+        protected Theme theme;
+        protected readonly List<Control> items = new List<Control>();
+        protected readonly Panel col = new Panel();
 
-        public OverviewView()
+        public ColumnView()
         {
             AutoScroll = true;
             DoubleBuffered = true;
             col.Location = new Point(0, 0);
             Controls.Add(col);
             Resize += delegate { Relayout(); };
+            ThemedScroll.Attach(this, delegate { return theme ?? Theme.Light(); });
         }
 
-        public void ApplyTheme(Theme t)
+        public virtual void ApplyTheme(Theme t)
         {
             theme = t;
             BackColor = col.BackColor = t.Bg;
@@ -29,7 +30,7 @@ namespace PxeVice
             Invalidate(true);
         }
 
-        void Add(Control c)
+        protected void Add(Control c)
         {
             items.Add(c);
             col.Controls.Add(c);
@@ -37,7 +38,7 @@ namespace PxeVice
             if (th != null && theme != null) th.ApplyTheme(theme);
         }
 
-        void Clear()
+        protected void Clear()
         {
             col.SuspendLayout();
             foreach (Control c in items) { col.Controls.Remove(c); c.Dispose(); }
@@ -45,18 +46,25 @@ namespace PxeVice
             col.ResumeLayout(false);
         }
 
+        // Width taken from the first item at its right side, such as for a button that sits beside it.
+        protected virtual int FirstItemRoom { get { return 0; } }
+
         public void Relayout()
         {
             int pad = Dpi.S(8);
             int w = Math.Max(Dpi.S(240), ClientSize.Width - pad * 2 - SystemInformation.VerticalScrollBarWidth);
             int y = Dpi.S(4);
             col.SuspendLayout();
+            bool first = true;
             foreach (Control c in items)
             {
                 IMeasured m = c as IMeasured;
-                int h = m != null ? m.Measure(w) : c.Height;
+                int cw = first ? Math.Max(Dpi.S(120), w - FirstItemRoom) : w;
+                int h = m != null ? m.Measure(cw) : c.Height;
                 if (c is SectionTitle && y > Dpi.S(8)) y += Dpi.S(10);
-                c.SetBounds(0, y, w, h);
+                c.SetBounds(0, y, cw, h);
+                if (first) PlaceBesideFirst(w, y, h);
+                first = false;
                 y += h + (c is SectionTitle ? Dpi.S(2) : Dpi.S(6));
             }
             col.ResumeLayout(true);
@@ -65,7 +73,10 @@ namespace PxeVice
             foreach (Control c in items) c.Invalidate();
         }
 
-        FlatButton Small(string text, Action click)
+        // Puts what sits beside the first item (the width given by FirstItemRoom) at the right of the column.
+        protected virtual void PlaceBesideFirst(int columnWidth, int top, int height) { }
+
+        protected FlatButton Small(string text, Action click)
         {
             FlatButton b = new FlatButton(text, null);
             b.Compact = true;
@@ -73,6 +84,54 @@ namespace PxeVice
             b.Width += Dpi.S(8);
             b.Click += Safe.Wrap(delegate { click(); });
             return b;
+        }
+    }
+
+    // The home page: what the last day looked like, what needs a look, and where to go next.
+    public sealed class OverviewView : ColumnView
+    {
+        readonly FlatButton bLayout = new FlatButton("Try the new UI", null);
+
+        public OverviewView()
+        {
+            bLayout.Compact = true;
+            bLayout.AutoWidth();
+            bLayout.Visible = false;
+            bLayout.Click += Safe.Wrap(delegate { if (LayoutClicked != null) LayoutClicked(this, EventArgs.Empty); });
+            col.Controls.Add(bLayout);
+        }
+
+        // The button at the top right that switches the layout was pressed.
+        public event EventHandler LayoutClicked;
+
+        // The text of that button ("Try the new UI" or "Classic layout"), and whether it shows at all.
+        public void SetLayoutButton(string text, bool visible)
+        {
+            bLayout.Text = text;
+            bLayout.AutoWidth();
+            bLayout.Visible = visible;
+            if (theme != null) bLayout.ApplyTheme(theme);
+            Relayout();
+        }
+
+        public bool LayoutButtonVisible { get { return bLayout.Visible; } }
+
+        public override void ApplyTheme(Theme t)
+        {
+            base.ApplyTheme(t);
+            bLayout.ApplyTheme(t);
+        }
+
+        protected override int FirstItemRoom
+        {
+            get { return bLayout.Visible ? bLayout.Width + Dpi.S(8) : 0; }
+        }
+
+        protected override void PlaceBesideFirst(int columnWidth, int top, int height)
+        {
+            if (!bLayout.Visible) return;
+            bLayout.Location = new Point(columnWidth - bLayout.Width, top + Math.Max(0, (Dpi.S(34) - bLayout.Height) / 2));
+            bLayout.BringToFront();
         }
 
         // Shows the page again. showMachine opens a machine by its key.
@@ -160,18 +219,36 @@ namespace PxeVice
             base.WndProc(ref m);
         }
 
+        // The tab of the classic layout that shows what the window shows now: the tab, or the tab of the page in the new
+        // layout. -1 on a page without a tab (Health and Settings).
+        int CurrentTab()
+        {
+            return newLayout ? ShellPages.ClassicTabOf(activeId) : tabs.Selected;
+        }
+
         string SelectedKey()
         {
-            if (tabs.Selected != TabMachines) return null;
+            if (CurrentTab() != TabMachines) return null;
             List<Machine> sel = machines.SelectedItems;
             return sel != null && sel.Count == 1 ? sel[0].Key : null;
         }
 
-        // Remembers where the user is, for Back and Forward.
+        // Where the window is now, for Back and Forward.
+        NavEntry CurrentEntry()
+        {
+            if (!newLayout) return new NavEntry(tabs.Selected, SelectedKey());
+            NavEntry e = new NavEntry(ShellPages.ClassicTabOf(activeId), SelectedKey());
+            e.Page = activeId;
+            e.State = activePage != null ? activePage.SaveState() : null;
+            return e;
+        }
+
+        // Remembers where the user is, for Back and Forward. The same place takes the newer state.
         void Visited()
         {
             if (navigating) return;
-            nav.Go(new NavEntry(tabs.Selected, SelectedKey()));
+            nav.Go(CurrentEntry());
+            SyncNav();
         }
 
         // A machine was opened: it is remembered on the Overview.
@@ -187,27 +264,87 @@ namespace PxeVice
             navigating = true;
             try
             {
-                tabs.Selected = e.Tab;
-                if (e.Key != null && data != null)
-                    foreach (Machine m in data.Machines) if (m.Key == e.Key) { Reveal(m); break; }
+                string page = e.Page ?? ShellPages.NewPageOf(e.Tab);
+                string state = e.State;
+                if (state == null && e.Key != null) state = PlaceState.Make("view", "machines", "chip", "all", "sel", e.Key);
+                if (newLayout)
+                {
+                    ShowShellPage(page, state, false);
+                    ApplyPageState(page, state, e.Key);
+                }
+                else
+                {
+                    int tab = e.Tab >= 0 ? e.Tab : ShellPages.ClassicTabOf(page);
+                    if (tab < 0) tab = TabOverview;
+                    int before = tabs.Selected;
+                    tabs.Selected = tab;
+                    if (before == tab) ShowView();
+                    ApplyPageState(ShellPages.NewPageOf(tab), state, e.Key);
+                }
             }
             finally { navigating = false; }
+            SyncNav();
         }
 
         void GoBack() { Go(nav.Back()); }
         void GoForward() { Go(nav.Forward()); }
 
+        // What a page keeps for Back: the filter, the search and the selection.
+        void ApplyPageState(string page, string state, string key)
+        {
+            if (page == ShellPages.Machines)
+            {
+                string chip = PlaceState.Get(state, "chip");
+                if (chip != null || key != null || state != null)
+                {
+                    SetFilterState(chip == null || chip == "all" ? null : chip);
+                    SetSearchQuiet(PlaceState.Get(state, "q") ?? "");
+                    BindMachines();
+                    BindRequests();
+                    string sel = key ?? PlaceState.Get(state, "sel");
+                    if (sel != null) foreach (Machine m in machines.Rows) if (m.Key == sel) { machines.Select(m); break; }
+                }
+            }
+            else if (page == ShellPages.Boots && state != null)
+            {
+                SetSearchQuiet(PlaceState.Get(state, "q") ?? "");
+                BindMachines();
+                BindRequests();
+                string sel = PlaceState.Get(state, "sel");
+                if (sel != null) foreach (PxeRequest r in requests.Rows) if (RequestId(r) == sel) { requests.Select(r); break; }
+            }
+        }
+
+        string MachinesState()
+        {
+            List<Machine> sel = machines.SelectedItems;
+            return PlaceState.Make("view", "machines", "chip", chipFilter ?? "all", "q", search.Text.Trim(), "sel", sel != null && sel.Count == 1 ? sel[0].Key : null);
+        }
+
+        string BootsState()
+        {
+            PxeRequest cur = requests.Current;
+            return PlaceState.Make("view", "boots", "q", search.Text.Trim(), "sel", cur != null ? RequestId(cur) : null);
+        }
+
+        void SetSearchQuiet(string text)
+        {
+            searchTimer.Stop();
+            if (search.Text != text) search.Text = text;
+            searchTimer.Stop();
+        }
+
         void ShowMachineByKey(string key)
         {
             if (data == null) return;
             foreach (Machine m in data.Machines)
-                if (m.Key == key) { tabs.Selected = TabMachines; Reveal(m); Visited(); return; }
+                if (m.Key == key) { SelectTab(TabMachines); Reveal(m); Visited(); return; }
             Status("That machine is not in the list now. Its PXE flags or records may have been cleared.");
         }
 
         void ShowFilterText(string text)
         {
-            tabs.Selected = TabMachines;
+            SelectTab(TabMachines);
             Filter(null);
             search.Text = text ?? "";
             searchTimer.Stop();
