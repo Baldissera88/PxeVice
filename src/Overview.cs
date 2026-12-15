@@ -126,11 +126,15 @@ namespace PxeVice
         }
     }
 
-    // Where the user was: a tab and maybe a machine.
+    // Where the user was: a tab and maybe a machine. In the new layout also the page and what it keeps (PlaceState).
     public sealed class NavEntry
     {
         public int Tab;
         public string Key;
+        // The page of the new layout (ShellPages), or null in the classic layout.
+        public string Page;
+        // What the page keeps for Back, such as the search and the filter. It is not part of where the user is.
+        public string State;
 
         public NavEntry(int tab, string key)
         {
@@ -140,7 +144,7 @@ namespace PxeVice
 
         public bool Same(NavEntry o)
         {
-            return o != null && o.Tab == Tab && string.Equals(o.Key ?? "", Key ?? "", StringComparison.Ordinal);
+            return o != null && o.Tab == Tab && string.Equals(o.Page ?? "", Page ?? "", StringComparison.Ordinal) && string.Equals(o.Key ?? "", Key ?? "", StringComparison.Ordinal);
         }
     }
 
@@ -162,7 +166,9 @@ namespace PxeVice
 
         public void Go(NavEntry e)
         {
-            if (e == null || (Current != null && Current.Same(e))) return;
+            if (e == null) return;
+            // The same place: it keeps its spot, and takes the newer state.
+            if (Current != null && Current.Same(e)) { Current.State = e.State; return; }
             if (at < list.Count - 1) list.RemoveRange(at + 1, list.Count - at - 1);
             list.Add(e);
             if (list.Count > Max) list.RemoveAt(0);
