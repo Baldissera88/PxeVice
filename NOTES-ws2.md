@@ -12,7 +12,7 @@
 - Ui.SettingsUpdates.cs: "What's new" row with Show; Update button asks, then installs after Settings has closed (at once when Settings is embedded).
 - Ui.UpdateHelper.cs: UpdateHelper.Run now shows UpdaterForm with the saved theme.
 - Fixed on the way: the old UpdateDialog's Release page button called MainForm.OpenPath, which opens nothing for a URL. It uses Process.Start through UpdateHost.OpenRelease now.
-- Tests: tests/UpdateTests30.cs (182 checks) and UpdaterTests.cs adapted (notes are markdown now, DueAt removed, HelperArgs has 5 arguments). Final count: 756 passed, 0 failed.
+- Tests: tests/UpdateTests30.cs (184 checks) and UpdaterTests.cs adapted (notes are markdown now, DueAt removed, HelperArgs has 5 arguments). Final count: 756 passed, 0 failed.
 
 ## Not built, and why
 - The `--select <machine>` that the new PxeVice is started with is read by Program.Main into Start.Select but only used in a shot run. Applying it in a normal start needs MainForm (see snippet 3). Until then the update works and the selection is not restored.
@@ -26,7 +26,7 @@
 case "update": case "updatenotes": case "whatsnew": page = UpdateHost.ShotPage(o.Page, theme, o.Select); break;
 ```
 `--page update --select installing|downloading|checking|closing|starting|failed|failed-exe`, `--page updatenotes`, `--page whatsnew`. Rendered and checked under Xvfb in light and Vice themes. Add the three values to the Cli.cs shot help. In `Shot()` the `--select` loop also runs for these pages and finds no machine, which is harmless.
-2. Palette: call `PaletteUpdate(list);` where the palette entries are built (W1). It adds the entries to Actions and Help itself. `ShowWhatsNew()` is implemented, so Help > Keyboard... style pages in W1 can call it.
+2. Palette: call `PaletteUpdate(list);` where the palette entries are built (W1). It adds the entries to Actions and Help itself. `ShowWhatsNew()` is implemented,.
 3. Selected machine after an update, once data is bound (for example in the first Bind, or AfterBind in W4's part), only when `Program.Start.Shot == null`:
 ```
 if (Program.Start.Select != null && Program.Start.Shot == null && !selectApplied) { selectApplied = true; tabs.Selected = TabMachines; foreach (Machine m in data.Machines) if (string.Equals(m.Name, Program.Start.Select, StringComparison.OrdinalIgnoreCase)) { Reveal(m); break; } }
