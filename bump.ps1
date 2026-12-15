@@ -4,7 +4,9 @@
 
 .DESCRIPTION
     Writes the version to PxeVice.wxs with a new product code (the upgrade code stays the same),
-    and src/AssemblyInfo.cs, and adds an empty dated section for it at the top of CHANGELOG.md.
+    and src/AssemblyInfo.cs, sets the version and product code in README.md, and adds an empty dated section
+    for it at the top of CHANGELOG.md. When CHANGELOG.md already has the section, it is kept, and the text
+    {PRODUCT-CODE} in README.md and CHANGELOG.md becomes the new product code.
     It refuses a version that is not higher than the one in PxeVice.wxs.
 
 .PARAMETER Version
@@ -52,14 +54,13 @@ if ([version]$Version -le [version]$current) {
     throw "$Version is not higher than the current version $current."
 }
 $changelog = [System.IO.File]::ReadAllText((Join-Path -Path $PSScriptRoot -ChildPath 'CHANGELOG.md'))
-if ($changelog -match ('(?m)^## PxeVice ' + [regex]::Escape($Version) + '\s*$')) {
-    throw "CHANGELOG.md already has a section for $Version."
-}
+$written = $changelog -match ('(?m)^## PxeVice ' + [regex]::Escape($Version) + '\s*$')
 
 $guid = [guid]::NewGuid().ToString().ToUpperInvariant()
 $date = (Get-Date).ToString('d MMMM yyyy', [System.Globalization.CultureInfo]::InvariantCulture)
 
-if ($PSCmdlet.ShouldProcess('PxeVice.wxs, src/AssemblyInfo.cs, CHANGELOG.md', "Set version $Version")) {
+if ($PSCmdlet.ShouldProcess('PxeVice.wxs, src/AssemblyInfo.cs, README.md, CHANGELOG.md', "Set version $Version")) {
+    $oldGuid = [regex]::Match($wxsText, '<Product Id="([^"]*)"').Groups[1].Value
     Update-TextFile -Path 'PxeVice.wxs' `
         -Pattern '<Product Id="[^"]*"', '^([ \t]*)Version="[^"]*"', 'DefaultVersion="[^"]*"' `
         -Replacement "<Product Id=`"$guid`"", "`${1}Version=`"$Version`"", "DefaultVersion=`"$Version.0`""
@@ -67,14 +68,30 @@ if ($PSCmdlet.ShouldProcess('PxeVice.wxs, src/AssemblyInfo.cs, CHANGELOG.md', "S
         -Pattern 'AssemblyVersion\("[^"]*"\)', 'AssemblyFileVersion\("[^"]*"\)', 'AssemblyInformationalVersion\("[^"]*"\)' `
         -Replacement "AssemblyVersion(`"$Version.0`")", "AssemblyFileVersion(`"$Version.0`")", "AssemblyInformationalVersion(`"$Version`")"
 
+    # README.md: the version badge, the uninstall command and the detection product code.
+    $readmePath = Join-Path -Path $PSScriptRoot -ChildPath 'README.md'
+    $readme = [System.IO.File]::ReadAllText($readmePath)
+    $readme = $readme.Replace('{PRODUCT-CODE}', "{$guid}").Replace("{$oldGuid}", "{$guid}")
+    $readme = [regex]::Replace($readme, 'alt="Version [^"]*"', "alt=`"Version $Version`"")
+    $readme = [regex]::Replace($readme, 'badge/version-[0-9.]*-', "badge/version-$Version-")
+    $readme = [regex]::Replace($readme, '(MSI product code `\{[^`]*\}` \(version )[0-9.]*\)', ('${1}' + $Version + ')'))
+    [System.IO.File]::WriteAllText($readmePath, $readme, $script:utf8)
+
     $newline = "`n"
     if ($changelog.Contains("`r`n")) {
         $newline = "`r`n"
     }
-    $section = "## PxeVice $Version$newline$newline$date.$newline$newline"
-    Update-TextFile -Path 'CHANGELOG.md' -Pattern '^## ' -Replacement ($section.Replace('$', '$$') + '## ')
+    if ($written) {
+        Update-TextFile -Path 'CHANGELOG.md' -Pattern '\{PRODUCT-CODE\}' -Replacement "{$guid}"
+    } else {
+        $section = "## PxeVice $Version$newline$newline$date.$newline$newline"
+        $section += "| | |$newline|---|---|$newline| Product code | ``{$guid}`` |$newline"
+        $section += "| Upgrade code | ``{BAC16563-96B0-438B-879E-8C73285C0DDC}`` (unchanged) |$newline"
+        $section += "| Files | ``PxeVice.msi``, ``PxeVice.exe``, ``SHA256SUMS.txt`` |$newline$newline"
+        Update-TextFile -Path 'CHANGELOG.md' -Pattern '^## ' -Replacement ($section.Replace('$', '$$') + '## ')
+    }
 
     Write-Output "PxeVice $current -> $Version, product code {$guid}"
-    Write-Output 'Changed PxeVice.wxs, src/AssemblyInfo.cs and CHANGELOG.md.'
+    Write-Output 'Changed PxeVice.wxs, src/AssemblyInfo.cs, README.md and CHANGELOG.md.'
     Write-Output 'Write the changes in CHANGELOG.md, then build, test and commit.'
 }

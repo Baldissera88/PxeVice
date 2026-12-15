@@ -9,3 +9,5 @@ out/
 art/png/
 __pycache__/
 .gsf-save-*
+SHA256SUMS.txt
+SHA256SUMS.txt.tmp

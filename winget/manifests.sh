@@ -81,7 +81,7 @@ ShortDescription: Clears leftover PXE data in Configuration Manager so a machine
 Description: |-
   PxeVice finds what a Configuration Manager site keeps after a PXE boot: PXE flags in LastPXEAdvertisement, device records named Unknown, and flags of deleted devices.
   It shows one line per machine with why it is not offered a task sequence, and resets it with Clear Required PXE Deployments and a targeted clean-up, after showing every change.
-  Every change is logged in the CMTrace format. A companion to LogVice and PolicyVice.
+  Every change is logged in the CMTrace format. A companion to LogVice, PolicyVice and TrackVice.
 Moniker: pxevice
 Tags:
 - configmgr

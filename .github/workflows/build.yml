@@ -57,7 +57,7 @@ jobs:
           fi
 
       - name: Write checksums
-        run: sha256sum PxeVice.exe PxeVice.msi > SHA256SUMS.txt && cat SHA256SUMS.txt
+        run: ./sums.sh
 
       - name: Attest build provenance
         if: github.event_name != 'pull_request'

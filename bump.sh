@@ -1,6 +1,10 @@
 #!/bin/sh
-# Sets a new PxeVice version: PxeVice.wxs (with a new product code) and src/AssemblyInfo.cs,
-# and adds an empty dated section for it at the top of CHANGELOG.md.
+# Sets a new PxeVice version:
+#   PxeVice.wxs (with a new product code) and src/AssemblyInfo.cs,
+#   the version and product code in README.md,
+#   an At a glance row, a dated empty section and the install table in CHANGELOG.md.
+# When CHANGELOG.md already has the section for the version (written before the bump), it is kept, and the
+# text {PRODUCT-CODE} in README.md and CHANGELOG.md becomes the new product code.
 # Usage: ./bump.sh <major.minor.patch>
 set -e
 cd "$(dirname "$0")"
@@ -16,6 +20,11 @@ if [ -z "$current" ]; then
   echo "No Version was found in PxeVice.wxs." >&2
   exit 1
 fi
+oldguid=$(sed -n 's/.*<Product Id="\([^"]*\)".*/\1/p' PxeVice.wxs | head -n 1)
+if [ -z "$oldguid" ]; then
+  echo "No product code was found in PxeVice.wxs." >&2
+  exit 1
+fi
 
 # The highest of the two versions comes last when sorted by number, part by part.
 highest=$(printf '%s\n%s\n' "$current" "$new" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
@@ -23,10 +32,8 @@ if [ "$new" = "$current" ] || [ "$highest" != "$new" ]; then
   echo "$new is not higher than the current version $current." >&2
   exit 1
 fi
-if grep -q "^## PxeVice $new\$" CHANGELOG.md; then
-  echo "CHANGELOG.md already has a section for $new." >&2
-  exit 1
-fi
+written=0
+if grep -q "^## PxeVice $new\$" CHANGELOG.md; then written=1; fi
 
 if [ -r /proc/sys/kernel/random/uuid ]; then
   guid=$(cat /proc/sys/kernel/random/uuid)
@@ -46,14 +53,45 @@ sed -i \
   -e "s/AssemblyInformationalVersion(\"[^\"]*\")/AssemblyInformationalVersion(\"$new\")/" \
   src/AssemblyInfo.cs
 
-date=$(LC_ALL=C date +'%-d %B %Y')
-awk -v v="$new" -v d="$date" '
-  !done && /^## / { print "## PxeVice " v; print ""; print d "."; print ""; done = 1 }
-  { print }
-' CHANGELOG.md > CHANGELOG.md.new
-mv CHANGELOG.md.new CHANGELOG.md
+# README.md: the version badge, the uninstall command and the detection product code.
+sed -i \
+  -e "s/alt=\"Version [^\"]*\"/alt=\"Version $new\"/" \
+  -e "s#badge/version-[0-9.]*-#badge/version-$new-#" \
+  -e "s/{PRODUCT-CODE}/{$guid}/g" \
+  -e "s/msiexec \/x {$oldguid} \/qn/msiexec \/x {$guid} \/qn/" \
+  -e "s/MSI product code \`{$oldguid}\` (version [0-9.]*)/MSI product code \`{$guid}\` (version $new)/" \
+  -e "s/MSI product code \`{$guid}\` (version [0-9.]*)/MSI product code \`{$guid}\` (version $new)/" \
+  README.md
 
-for f in PxeVice.wxs src/AssemblyInfo.cs; do
+date=$(LC_ALL=C date +'%-d %B %Y')
+if [ "$written" = 1 ]; then
+  sed -i -e "s/{PRODUCT-CODE}/{$guid}/g" CHANGELOG.md
+else
+  # The At a glance row and the new section, with its install table.
+  awk -v v="$new" -v old="$current" -v d="$date" -v g="$guid" '
+    /^\| \*\*[0-9.]+\*\* \(latest\) \|/ && !row {
+      n = split($0, c, " \\| ")
+      upgrade = c[3]; sub(/ \|$/, "", upgrade)
+      print "| **" v "** (latest) | | " upgrade " |"
+      print "| " old " | " substr(c[2], 1, length(c[2])) " | |"
+      row = 1
+      next
+    }
+    !done && /^## / {
+      print "## PxeVice " v; print ""; print d "."; print ""
+      print "| | |"; print "|---|---|"
+      print "| Product code | `{" g "}` |"
+      print "| Upgrade code | `{BAC16563-96B0-438B-879E-8C73285C0DDC}` (unchanged) |"
+      print "| Files | `PxeVice.msi`, `PxeVice.exe`, `SHA256SUMS.txt` |"
+      print ""
+      done = 1
+    }
+    { print }
+  ' CHANGELOG.md > CHANGELOG.md.new
+  mv CHANGELOG.md.new CHANGELOG.md
+fi
+
+for f in PxeVice.wxs src/AssemblyInfo.cs README.md CHANGELOG.md; do
   if ! grep -q "$new" "$f"; then
     echo "$f was not changed. Check it by hand." >&2
     exit 1
@@ -61,5 +99,5 @@ for f in PxeVice.wxs src/AssemblyInfo.cs; do
 done
 
 echo "PxeVice $current -> $new, product code {$guid}"
-echo "Changed PxeVice.wxs, src/AssemblyInfo.cs and CHANGELOG.md."
+echo "Changed PxeVice.wxs, src/AssemblyInfo.cs, README.md and CHANGELOG.md."
 echo "Write the changes in CHANGELOG.md, then build, test and commit."

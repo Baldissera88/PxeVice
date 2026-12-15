@@ -1,8 +1,150 @@
 # Changelog
 
+All versions of PxeVice, newest first.
+
+### At a glance
+
+| Version | Highlights | Upgrade |
+|---|---|---|
+| **3.0.0** (latest) | An optional new layout with a sidebar and a command palette (Ctrl+K), one update window that shows each step, What's new, a Watch window with notifications, a lost connection that keeps what was read, machines as CSV, keyboard and screen reader support, eight policies, and anonymous usage data that is off until you turn it on | Run the MSI, or select Install when PxeVice says a new version is out. It replaces every earlier version. The update to 3.0.0 still shows the 2.0 update window |
+| 2.0.0 | Overview, Back and Forward, Settings by subject, PXE health of the site, tickets, a file before a device is deleted, policies for administrators, boot keys for the user, and releases built by GitHub Actions | |
+| 0.8.0 | Help menu with Report a problem and Suggest a feature, and a narrow window that folds the buttons into More | |
+| 0.7.0 | The top of every check answers in plain words: will it get an installation, why not, who can fix it | |
+| 0.6.1 | No deletion of devices that share an SMBIOS GUID | |
+| 0.6.0 | Deleting a device is shown as high risk, and asks twice | |
+| 0.5.3 | Restart as administrator, when the PXE service cannot be restarted | |
+| 0.5.2 | Install no longer needs SHA256SUMS.txt, and the update page says why Install is missing | |
+| 0.5.1 | Clear message when the PXE service cannot be restarted | |
+| 0.5.0 | The themes of TrackVice: Terminal, Amber and Synthwave, and Vice as the default | |
+| 0.4.0 | Update check with release notes, Install from PxeVice, and policies for both | |
+| 0.3.2 | Deleted devices are checked, and the PXE service is restarted with them | |
+| 0.3.1 | Service account without the Secondary Logon service | |
+| 0.3.0 | Service account, and every PXE distribution point read at once | |
+| 0.2.0 | PXE boots from SMSPXE.log, the PXE check, Watch, saved sites and reports | |
+| 0.1.0 | Machines, reset, PXE flags, Activity and the activity log | |
+
+![PxeVice 3.0 in the new layout](docs/images/pxevice-new-overview.png)
+
+## PxeVice 3.0.0
+
+15 December 2026.
+
+| | |
+|---|---|
+| Product code | `{PRODUCT-CODE}` |
+| Upgrade code | `{BAC16563-96B0-438B-879E-8C73285C0DDC}` (unchanged) |
+| Files | `PxeVice.msi`, `PxeVice.exe`, `SHA256SUMS.txt` |
+
+PxeVice 3.0.0 has an optional new layout with a sidebar and a command palette, one update window that shows every step, a Watch window with notifications, and a window that keeps working when the network is gone. PxeVice, LogVice and TrackVice now share the major version 3.0.
+
+### New layout (optional)
+
+- **A second layout beside the classic one.** The sidebar has **Overview**, **Machines**, **PXE boots**, **PXE flags**, **Activity** and **Health**. Under Tools are **SMSPXE.log**, **Watch window** and **Activity log in LogVice**. **Settings**, **Help** and the fold button are at the bottom. The top bar has Back and Forward, the commands button, the site, one search box, the range **PXE boots from the last**, **Watch**, **Refresh**, **Reset** and the theme button. The lists, the detail pane and the reset are the same ones as in the classic layout, so nothing is read again when you switch.
+- **Health is a page** in the new layout. The classic layout opens it from the Help menu, as before.
+- **Settings is a page** in the new layout. A change applies at once.
+- **Keys of the new layout.** Ctrl+1 to Ctrl+6 go to the six pages, Alt+Home goes to the Overview, Ctrl+B folds the sidebar to icons, and Ctrl+Tab goes through the pages. The sidebar folds by itself when the window is narrower than 1000 pixels. Back and Forward remember the selected machine, the filter and the search of the page.
+- **How to switch.** Select **Try the new UI** on the Overview, or **Try the new layout** in the Help menu, or **Settings > Appearance > Layout**, or use the command palette. **Classic layout** in the same places switches back. `--layout new` or `--layout classic` chooses the layout for one run, and `--fold` starts with the sidebar folded.
+- **The classic layout stays the default and is unchanged**, apart from the Try the new UI button on the Overview and the new subject Appearance in Settings.
+- **Policy.** The new policy **Layout of the PxeVice window** (`Layout`, Classic or New) fixes the layout for everyone, shows no switch and ignores `--layout`.
+
+### Command palette
+
+- **Ctrl+K or Ctrl+P**, in both layouts, finds a page, a machine, an action, a setting or a Help page by typing, and opens it. Machines you opened lately are listed first. The keys of the commands are shown next to them.
+
+### Updates
+
+- **One update window.** **Updating PxeVice** shows the steps (downloading, checking, closing PxeVice, installing, starting again) with a bar in the colours of the theme. Windows still asks for administrator rights once for the MSI.
+- **A failed update says why.** The window shows the step that failed and where the installer log is (`install.log` in the update folder), and has **Retry**, **Show the log** and **Release page**.
+- **A version that did not change.** When an update was started but PxeVice is still the old version, it says so at the next start, with the likely cause.
+- **Safer downloads.** The files go to `%LOCALAPPDATA%\PxeVice\Updates`. The checksum is checked after the download and again, with the file locked, just before it is installed. PxeVice only downloads from GitHub's own hosts, and pre-releases and drafts are not offered.
+- **A release that is still being published is not offered.** A release without its files (`SHA256SUMS.txt` or the checksums GitHub gives) is skipped, and PxeVice asks again at the next check.
+- **When it checks.** 8 seconds after PxeVice opens, then every 6 hours, instead of once a day. It does not check as SYSTEM, in Windows PE, during Windows setup or the Enrollment Status Page, or while a task sequence runs.
+- **It waits for a reset.** An update waits while a reset runs.
+- Installing from PxeVice is still **off** until you turn it on in Settings > Updates.
+- **The update to 3.0.0 itself still shows the 2.0 update window**, because the version you have runs it. From the next update you see the new window.
+
+### Release notes and What's new
+
+- **What's new** in the Help menu and in Settings > Updates shows the changes of the six newest versions, read from the changelog inside PxeVice, with a link to the older ones. The update window and the Update page show the release notes of the new version in the same way: headings, bullets, bold, `code` and links.
+- A word that is longer than a line, such as a long path, is broken to fit instead of being cut off.
+
+### Settings
+
+- **Changed** beside the search lists every setting that differs from its default, with **Show** and **Reset** for each.
+- **Reset** next to a setting puts back its default. A setting that a policy fixes is skipped.
+- **Locked by policy.** A setting that an administrator has fixed is faded and says which policy fixed it and to what.
+- **When it applies.** Each setting says whether a change applies at once, when Settings closes, at the next read of the site or at the next start.
+- **Settings file.** **Export** saves your settings to a file. **Import** shows every change first, says when a change would move PxeVice to another site, skips locked settings, and never reads or writes the service account, passwords, saved sites or usage data.
+- **Appearance** is a new subject with the layout and the sidebar.
+- **Watch window** rows in Settings > Watch and PXE boots, and **Usage data** and **What is sent** in Data and privacy.
+- On the Reset subject, the policies `ReadOnly`, `DisableDeviceDeletion`, `RequireTicket` and `MaxMachinesPerReset` are shown when they are set.
+
+### Lost connection
+
+- When the site, its database or SMSPXE.log cannot be reached after PxeVice has read them, it keeps the last data on screen and shows **No connection - showing what was read at 10:42** with **Retry**. When one PXE distribution point is out, the line names it.
+- PxeVice reads again by itself when the network is back, at most every 10 seconds. A read that fails in the background says nothing more.
+- **Reset is off** while there is no connection to the site, and says why.
+- A lost connection before the first read still shows the error banner with the Settings button.
+
+### Watch window
+
+- **A small window that stays on top**: **Watch window** under Tools, Help > Watch window, the command palette, Ctrl+Shift+W, or `--watch` at start. It shows how many PXE boots and how many were not serviced since it opened, the last hour as bars, and the newest PXE boots (3 to 20 rows, you choose). **Open in PxeVice** goes to the boot, and **Stop watching** stops.
+- **Notifications** for a new PXE boot that was not serviced, and for a machine you reset that boots again. Served boots can be added. There is at most one notification every 10 seconds, with "and N more" for the rest. They need the tray icon, which is there while the window is open, or always with **Keep watching from the tray**.
+- Closing the window keeps PxeVice watching when **Keep watching from the tray** is on. Opening the window turns Watch on.
+- The tray icon has Pause alerts and Stop watching.
+
+### Export
+
+- **Machines on the list as CSV** is new, beside **PXE boots as CSV**. Both are UTF-8 with a byte order mark, so Excel opens them right.
+- A cell that starts with `=`, `+`, `-` or `@` gets a leading apostrophe, so a spreadsheet does not run it as a formula.
+
+### Accessibility
+
+- Toggles, tabs, choices, the list of settings subjects, the theme tiles and the icon buttons have names and roles for Narrator and NVDA, such as "Check for updates, check box, On".
+- Left, Right, Home and End move within choices, tabs and the theme tiles. Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn and Ctrl+PgUp move between tabs or pages.
+- The tab strip is a tab stop with a visible focus ring.
+- A selected or hovered row is readable in every theme (4.5 to 1 contrast at least).
+
+### Look
+
+- Scroll bars follow the theme on the pages, in Settings, the update window, What's new, and the grids and text panes (dark scroll bars in dark themes).
+- A hovered row is marked in the lists.
+- The columns of a list share the width by importance, and a row's button moves under its text when there is less than about 200 pixels left.
+- With `--demo` and `--shot`, local paths on screen are made-up Windows paths.
+
+### Usage data (off until you turn it on)
+
+- **Anonymous usage data** is new. PxeVice asks once, with a bar under the header: **Turn on**, **No thanks** or **What is sent**. You can change the answer at any time under **Settings > Data and privacy**.
+- When it is on, PxeVice sends once a day, for each finished day: the version, the Windows build, the theme and layout, which features were used and how often, how many PXE points and saved sites there are as a range, whether a service account is used, and the type of a crash. Never the name of a machine, user, site or server, a MAC address, an SMBIOS GUID, a site code or a line of a log.
+- **What is sent** shows the next message exactly as it is sent.
+- Only the PxeVice window sends it. The command line never does, and nothing is sent as SYSTEM, in Windows PE, during Windows setup or the Enrollment Status Page, while a task sequence runs, from the demo or from a screenshot run.
+- The policy **Turn off usage data** (`DisableUsageData`) stops it for everyone: PxeVice counts and sends nothing and does not ask.
+- See [docs/PRIVACY.md](docs/PRIVACY.md).
+
+### Policy template 1.1
+
+- `policy/PxeVice.admx` and `en-US/PxeVice.adml` are now revision 1.1, with two new policies: **Layout of the PxeVice window** (`Layout`, Classic or New) and **Turn off usage data** (`DisableUsageData`). There are eight policies now: `DisableUpdateCheck`, `DisableUpdateInstall`, `ReadOnly`, `DisableDeviceDeletion`, `RequireTicket`, `MaxMachinesPerReset`, `Layout` and `DisableUsageData`.
+- The text of `DisableUpdateCheck` says when PxeVice checks (8 seconds after it opens, then every 6 hours).
+
+### Other changes
+
+- PxeVice 3.0.0 is under the **Vice Tools License**: free to use, also at work and for customers, and the source code may not be copied, changed or shared without permission. Versions up to 2.0.0 keep the MIT license they were released with.
+- Help > Keyboard shortcuts and Help > Command line are pages of their own, and the shortcuts page shows the keys of the layout you use.
+- The command line has `--layout`, `--fold` and `--watch`, and the screenshot pages `palette`, `update`, `updatenotes`, `whatsnew`, `watch`, `usage`, `shortcuts` and `commandline`.
+- The Update button of the banner, Settings and the command palette all open the same update question.
+- The Release page button of the update question opens the release on GitHub. In 2.0 it opened nothing.
+- New: `SECURITY.md`, `docs/PRIVACY.md`, `docs/TROUBLESHOOTING.md` and `docs/RELEASE.md`, and `release-check.sh` and `sums.sh` for releases.
+- `bump.sh` and `bump.ps1` also set the version and the product code in the README.
+
 ## PxeVice 2.0.0
 
 24 November 2026.
+
+| | |
+|---|---|
+| Product code | `{6B98716C-E550-40A0-A97C-595D8E7EEBF2}` |
+| Upgrade code | `{BAC16563-96B0-438B-879E-8C73285C0DDC}` |
+| Files | `PxeVice.msi`, `PxeVice.exe`, `SHA256SUMS.txt` |
 
 PxeVice, LogVice and TrackVice now release the same way and share a major version. Everything from 0.6.0 to 0.8.0 is part of this version: the plain-words diagnosis, the high risk device deletion, the Help menu and the narrow window.
 
