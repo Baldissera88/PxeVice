@@ -217,15 +217,39 @@ namespace PxeVice
             LayoutButtons();
         }
 
+        const string Ask = "Help shape PxeVice with anonymous usage data? Nothing that names a machine, a person or a site is sent.";
+        const TextFormatFlags TextFlags = TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak;
+        Rectangle textBox;
+        bool fitting;
+
+        // The sentence has all the room it needs: it wraps to more lines, and on a very narrow window the buttons go under it.
         void LayoutButtons()
         {
-            int x = Width - Dpi.S(12);
-            foreach (FlatButton b in new FlatButton[] { on, no, what })
+            if (fitting || Width <= 0) return;
+            fitting = true;
+            try
             {
-                x -= b.Width;
-                b.Location = new Point(Math.Max(0, x), (Height - b.Height) / 2);
-                x -= Dpi.S(6);
+                int pad = Dpi.S(20), gap = Dpi.S(6), bh = on.Height;
+                int buttons = on.Width + no.Width + what.Width + 2 * gap;
+                int sideWidth = Width - pad - buttons - Dpi.S(20);
+                bool under = sideWidth < Dpi.S(260);
+                int textWidth = under ? Width - 2 * pad : sideWidth;
+                int th = TextRenderer.MeasureText(Ask, Fonts.Ui, new Size(Math.Max(1, textWidth), 0), TextFlags).Height;
+                int h = Math.Max(Dpi.S(48), th + Dpi.S(16));
+                if (under) h = th + Dpi.S(12) + bh + Dpi.S(12);
+                if (Height != h) Height = h;
+                textBox = under ? new Rectangle(pad, Dpi.S(8), textWidth, th) : new Rectangle(pad, 0, textWidth, Height);
+                int x = Width - Dpi.S(12);
+                int y = under ? Height - bh - Dpi.S(10) : (Height - bh) / 2;
+                foreach (FlatButton b in new FlatButton[] { on, no, what })
+                {
+                    x -= b.Width;
+                    b.Location = new Point(Math.Max(0, x), y);
+                    x -= gap;
+                }
+                Invalidate();
             }
+            finally { fitting = false; }
         }
 
         protected override void OnResize(EventArgs e)
@@ -244,10 +268,7 @@ namespace PxeVice
         {
             Graphics g = e.Graphics;
             g.Clear(T.AccentSoft);
-            int left = Math.Max(0, what.Left - Dpi.S(8));
-            Rectangle r = new Rectangle(Dpi.S(20), 0, Math.Max(0, left - Dpi.S(20)), Height);
-            TextRenderer.DrawText(g, "Help shape PxeVice with anonymous usage data? Nothing that names a machine, a person or a site is sent.", Fonts.Ui, r, T.Text,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            TextRenderer.DrawText(g, Ask, Fonts.Ui, textBox, T.Text, TextFlags | (textBox.Height > 0 && textBox.Height == Height ? TextFormatFlags.VerticalCenter : TextFormatFlags.Default));
         }
     }
 
