@@ -199,6 +199,8 @@ namespace PxeVice
             try { Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException); } catch (Exception) { }
             Application.ThreadException += delegate (object sender, System.Threading.ThreadExceptionEventArgs e)
             {
+                // A crash on the window's own thread is the usual crash: it is counted, as the type of the exception only.
+                Telemetry.Crash(e.Exception);
                 if (Safe.Reporter != null) Safe.Report(e.Exception);
                 else MessageBox.Show(e.Exception.Message, "PxeVice", MessageBoxButtons.OK, MessageBoxIcon.Error);
             };
