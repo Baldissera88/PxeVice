@@ -474,7 +474,7 @@ namespace PxeVice
                         busyBar.Running = false;
                         UpdateResetState();
                         done(items, err);
-                        StartHealthWaiting();
+                        AfterRead();
                     });
                 }
                 catch (Exception) { }

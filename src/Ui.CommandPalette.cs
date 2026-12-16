@@ -587,12 +587,14 @@ namespace PxeVice
             if (!demo)
             {
                 string current = Prefs.Get("SiteName", null);
+                string blocked = SiteSwitchBlocked();
                 foreach (SavedSite saved in Sites.All())
                 {
                     SavedSite one = saved;
                     a = Entry(CommandGroups.Actions, "Use the site " + saved.Name, saved.Describe(), "site switch saved connect customer", delegate { UseSite(one); });
                     a.Glyph = Glyphs3.Server;
-                    a.Enabled = !string.Equals(saved.Name, current, StringComparison.OrdinalIgnoreCase);
+                    a.Enabled = blocked == null && !string.Equals(saved.Name, current, StringComparison.OrdinalIgnoreCase);
+                    if (blocked != null) a.Detail = blocked;
                     l.Add(a);
                 }
             }

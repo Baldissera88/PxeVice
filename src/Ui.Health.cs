@@ -67,6 +67,7 @@ namespace PxeVice
                     {
                         busy = false;
                         Cursor = Cursors.Default;
+                        AfterRead();
                         if (err != null) { Status("The PXE health could not be checked: " + err.Message); return; }
                         Status(Health.Problems(items) == 0 ? "No problem found for the site as a whole." : Health.Problems(items) + " problem(s) found for the site as a whole.");
                         using (HealthDialog d = new HealthDialog(theme, items)) d.ShowDialog(this);

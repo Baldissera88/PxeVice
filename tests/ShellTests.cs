@@ -18,6 +18,29 @@ namespace PxeVice.Tests
             Palette();
             Help();
             Fit();
+            SiteSwitch();
+        }
+
+        static void SiteSwitch()
+        {
+            SiteSwitchGate g = new SiteSwitchGate();
+            T.Equal(null, g.Check(false, false), "an idle window may switch the site");
+            T.Check(g.Check(true, true).Contains("reset"), "a reset blocks it and says so");
+            T.Check(g.Check(false, true).Contains("reading"), "a read blocks it and says so");
+            T.Equal(null, g.Request(false, false, false), "a change that can go now does not wait");
+            T.Check(!g.Pending, "and leaves nothing waiting");
+            bool acc;
+            T.Check(g.Request(true, true, false).Contains("reset has finished"), "a change during a reset waits");
+            T.Check(g.Request(false, true, true).Contains("read has finished"), "a change during a read waits");
+            T.Check(g.Pending && g.AccountPending, "the account change waits as well");
+            T.Check(!g.Take(true, out acc), "it is not done while busy");
+            T.Check(g.Take(false, out acc) && acc, "it is done when the window is free, with the account");
+            T.Check(!g.Pending && !g.AccountPending && !g.Take(false, out acc), "and only once");
+            int started = g.Generation;
+            T.Check(!g.IsStale(started), "a read of the current site is wanted");
+            g.Next();
+            T.Check(g.IsStale(started), "a read that began before the switch is dropped");
+            T.Check(!g.IsStale(g.Generation), "a read that begins after it is wanted");
         }
 
         const int Ctrl = 0x20000, Shift = 0x10000, Alt = 0x40000;

@@ -20,6 +20,7 @@ namespace PxeVice
         Theme theme;
         readonly bool demo;
         bool busy, pending, quietPending;
+        readonly SiteSwitchGate siteGate = new SiteSwitchGate();
         ISite site;
         SiteData data;
         PxeLogStore store = new PxeLogStore();
@@ -710,6 +711,7 @@ namespace PxeVice
             }
             ISite current = site;
             PxeLogStore st = store;
+            int gen = siteGate.Generation;
             ThreadPool.QueueUserWorkItem(delegate
             {
                 ISite s = current;
@@ -726,18 +728,33 @@ namespace PxeVice
                     d = Engine.Read(s, st);
                 }
                 catch (Exception ex) { err = ex; }
-                try { BeginInvoke((MethodInvoker)delegate { Loaded(s, d, err, connectFailed, quiet); }); }
+                try { BeginInvoke((MethodInvoker)delegate { Loaded(s, d, err, connectFailed, quiet, gen); }); }
                 catch (Exception) { }
             });
         }
 
-        void Loaded(ISite s, SiteData d, Exception err, bool connectFailed, bool quiet)
+        void Loaded(ISite s, SiteData d, Exception err, bool connectFailed, bool quiet, int gen)
         {
             busy = false;
             bRefresh.Enabled = true;
             busyBar.Running = false;
             Cursor = Cursors.Default;
             try
+            {
+                if (siteGate.IsStale(gen))
+                {
+                    // The site was switched while this was read. What it read belongs to the old site: nothing of it is shown.
+                    if (s != null && s != site) { try { s.Dispose(); } catch (Exception) { } }
+                }
+                else
+                    UseRead(s, d, err, connectFailed, quiet);
+            }
+            catch (Exception ex) { Safe.Report(ex); }
+            AfterRead();
+        }
+
+        void UseRead(ISite s, SiteData d, Exception err, bool connectFailed, bool quiet)
+        {
             {
                 site = connectFailed ? null : s;
                 if (err != null)
@@ -761,7 +778,12 @@ namespace PxeVice
                     Bind(d, quiet);
                 }
             }
-            catch (Exception ex) { Safe.Report(ex); }
+        }
+
+        // What waits for the read to end: a change of the site, a refresh that was asked for, the health check.
+        void AfterRead()
+        {
+            if (DoWaitingSiteChange()) { SyncShell(); return; }
             if (pending)
             {
                 pending = false;
@@ -1789,7 +1811,7 @@ namespace PxeVice
                 SelectTab(TabActivity);
             }
             else pendingDoneMessage = done == null || done.Count == 0 ? "Nothing was changed." : "Done: " + done.Count + (done.Count == 1 ? " change" : " changes") + ". Now boot the machine from the network: PxeVice tells what it gets.";
-            Reload(false);
+            if (!DoWaitingSiteChange()) Reload(false);
             OfferElevation(done);
         }
 
@@ -1892,24 +1914,41 @@ namespace PxeVice
             }
             ContextMenuStrip m = Menus.New(theme);
             string current = Prefs.Get("SiteName", null);
+            string blocked = SiteSwitchBlocked();
+            if (blocked != null) Status(blocked);
             List<SavedSite> all = Sites.All();
             foreach (SavedSite s in all)
             {
                 SavedSite site2 = s;
                 ToolStripMenuItem it = Menus.Add(m, s.Name + "   " + s.Describe(), delegate { UseSite(site2); });
                 it.Checked = string.Equals(s.Name, current, StringComparison.OrdinalIgnoreCase);
+                it.Enabled = blocked == null;
             }
             if (all.Count > 0) Menus.Separator(m);
             SavedSite here = new SavedSite();
             here.Name = null;
-            Menus.Add(m, "This computer", delegate { UseSite(here); }).Checked = current == null && string.IsNullOrEmpty(Prefs.Get("SiteServer", null));
+            ToolStripMenuItem thisPc = Menus.Add(m, "This computer", delegate { UseSite(here); });
+            thisPc.Checked = current == null && string.IsNullOrEmpty(Prefs.Get("SiteServer", null));
+            thisPc.Enabled = blocked == null;
             Menus.Add(m, "Save this site as…", delegate { SaveSite(); }).Enabled = site != null;
             Menus.Add(m, "Sites in Settings…", delegate { OpenSettings(); });
             m.Show(anchor, at);
         }
 
+        // Why the site cannot be switched now, or null. A reset and a read use the site that is open.
+        string SiteSwitchBlocked()
+        {
+            return siteGate.Check(ResetRunning, busy);
+        }
+
         void UseSite(SavedSite s)
         {
+            string why = SiteSwitchBlocked();
+            if (why != null)
+            {
+                Status(why);
+                return;
+            }
             Sites.Use(s);
             Reconnect();
             Status("Connecting to " + (s.Name ?? "this computer") + "…");
@@ -1932,8 +1971,17 @@ namespace PxeVice
             }
         }
 
+        // Reads the site again from the start, as another site or account. While a reset or a read runs the site is left alone,
+        // and the change is done when it has finished.
         void Reconnect()
         {
+            string wait = siteGate.Request(ResetRunning, busy, false);
+            if (wait != null)
+            {
+                Status(wait);
+                return;
+            }
+            siteGate.Next();
             if (site != null) site.Dispose();
             site = null;
             data = null;
@@ -1951,6 +1999,30 @@ namespace PxeVice
             Banner(null, false, null);
             subtitle.Text = "Connecting…";
             Reload(false);
+        }
+
+        // A change of the site that waited for a reset or a read is done now. True when it was.
+        bool DoWaitingSiteChange()
+        {
+            bool account;
+            if (!siteGate.Take(busy, out account)) return false;
+            ApplySiteChange(account);
+            return true;
+        }
+
+        // Another site or account, read from the start.
+        void ApplySiteChange(bool useAccount)
+        {
+            if (useAccount && !demo)
+            {
+                if (string.IsNullOrEmpty(Prefs.Get(RunAs.UserPref, null)))
+                {
+                    RunAs.Stop();
+                    Status("No service account is set, so PxeVice uses your own account.");
+                }
+                else if (Program.UseAccount(this, true)) Status("Connecting as " + RunAs.Account + "…");
+            }
+            Reconnect();
         }
 
         // ---------- LogVice ----------

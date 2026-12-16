@@ -73,13 +73,10 @@ namespace PxeVice
         {
             if (d.UseAccountNow && !demo)
             {
-                if (string.IsNullOrEmpty(Prefs.Get(RunAs.UserPref, null)))
-                {
-                    RunAs.Stop();
-                    Status("No service account is set, so PxeVice uses your own account.");
-                }
-                else if (Program.UseAccount(this, true)) Status("Connecting as " + RunAs.Account + "…");
-                Reconnect();
+                // The account is not changed under a reset that runs: the change waits until it has finished.
+                string wait = siteGate.Request(ResetRunning, busy, true);
+                if (wait != null) Status(wait);
+                else ApplySiteChange(true);
                 return;
             }
             Engine.RequestWindow = TimeSpan.FromHours(Math.Max(1, Prefs.GetInt("RequestHours", 24)));
