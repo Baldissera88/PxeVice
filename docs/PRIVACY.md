@@ -29,14 +29,14 @@ None of it is sent anywhere by PxeVice. It is shown on screen, kept in memory wh
 
 | What | Where | Holds | Deleted |
 |---|---|---|---|
-| Settings | `HKCU\Software\PxeVice` | Theme, layout, the site fields, the PXE points, the Watch settings, the saved sites, the position of the window, the usage data choice, and the eight machines opened last (for the Overview and the palette) | **Reset** in Settings for the settings; delete the key for everything |
+| Settings | `HKCU\Software\PxeVice` | Theme, layout, the site fields, the PXE points, the Watch settings, the saved sites, the position of the window and of the Watch window, the usage data choice with the install ID, and, while usage data is on, the counts of the day, the day and the days that wait to be sent (`UsageDay`, `UsageCounts`, `UsagePending`, `UsagePendingCrash`), and the eight machines opened last (for the Overview and the palette) | **Reset** in Settings for the settings; delete the key for everything |
 | Service account | `HKCU\Software\PxeVice` | The account name. The password only when you choose to remember it, encrypted with DPAPI for your Windows user | **Forget the password** |
 | Activity log | `%LOCALAPPDATA%\PxeVice\PxeVice.log` | Every change a reset makes and every next PXE boot after it, in the CMTrace format: time, the Windows account (and the service account), the machine, the change and the ticket | Delete the file. It is not rotated |
 | Files before a deletion | `%LOCALAPPDATA%\PxeVice\resets` | What PxeVice knew about a machine before a device was deleted: device records, MAC addresses, SMBIOS GUID, PXE flags and the list of changes | Delete the files |
 | Updates | `%LOCALAPPDATA%\PxeVice\Updates` | The downloaded MSI or exe and `install.log` of an update | Delete the folder |
 | Reports and exports | Where you save them | The HTML report, **Copy for the ticket**, and the CSV files hold machine names, MAC addresses and SMBIOS GUIDs of the machines you choose | They are yours: handle them as the ticket they go into |
 
-The Watch window keeps its newest PXE boots in memory only. PxeVice has no service and no scheduled task, and keeps nothing when it is closed other than the above.
+A demo or screenshot run writes none of this: its settings stay in memory, it writes no activity log, and the files before a reset go to the temporary folder. The Watch window keeps its newest PXE boots in memory only. PxeVice has no service and no scheduled task, and keeps nothing when it is closed other than the above.
 
 ### Help pages and reports of a problem
 
@@ -44,7 +44,7 @@ The Watch window keeps its newest PXE boots in memory only. PxeVice has no servi
 
 ## The update check
 
-8 seconds after PxeVice opens, and then every 6 hours, PxeVice asks GitHub for the latest release of `Baldissera88/PxeVice`. It is one request, like a browser would make, so GitHub sees the address of the PC and the version of PxeVice in the request. PxeVice sends no name, no site and no identifier. It does not ask as SYSTEM, in Windows PE, during Windows setup or the Enrollment Status Page, or while a task sequence runs.
+8 seconds after PxeVice opens, and then every 6 hours, PxeVice asks GitHub for the latest release of `Baldissera88/PxeVice`. It is one request, like a browser would make, so GitHub sees the address of the PC and the version of PxeVice in the request. PxeVice sends no name, no site and no identifier. It does not ask as SYSTEM, in Windows PE, during Windows setup or the Enrollment Status Page, or while a task sequence runs, and `PxeVice.exe /checkupdate` follows the same rules. The demo does not ask at all.
 
 Turn it off in Settings > Updates, or for everyone with the policy `DisableUpdateCheck = 1` under `HKLM\SOFTWARE\Policies\PxeVice`. Installing is off until a user turns it on, and `DisableUpdateInstall = 1` turns it off for everyone.
 

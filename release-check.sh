@@ -79,6 +79,17 @@ found=$( (git grep -n -I -i -E "$words" -- . ':!release-check.sh' || true; git g
 $found"
 echo "No tracked file has a word from the list."
 
+# 5. The messages of the commits since the last release: the same words, and no Linux path or local folder name. Tracked files are
+# not the only thing that is pushed.
+prev=$(git describe --tags --abbrev=0 2>/dev/null || true)
+range=HEAD
+[ -z "$prev" ] || range="$prev..HEAD"
+msgs=$(git log "$range" --format='%h %B' 2>/dev/null || true)
+badmsg=$( (printf '%s\n' "$msgs" | grep -n -i -E -e "$words" -e '/tmp/' -e '/root/' -e '/home/' -e 'ws[0-9]-' || true; printf '%s\n' "$msgs" | grep -n -w -e "$short" || true) )
+[ -z "$badmsg" ] || fail "commit messages since ${prev:-the start} have a word from the list or a local path. Reword them before pushing:
+$badmsg"
+echo "No commit message since ${prev:-the start} has a word from the list or a local path."
+
 if [ "$1" != "--no-tests" ]; then
   ./build.sh
   ./tests/run.sh

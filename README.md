@@ -303,7 +303,7 @@ The service account is only used over the network. On the site server itself the
 
 ## Updates
 
-8 seconds after it opens, and then every 6 hours, PxeVice asks GitHub for the latest release and shows a banner when there is a newer one. Nothing about you or the site is sent: it is one request for the latest release of `Baldissera88/PxeVice`, like a browser would make. It does not check as SYSTEM, in Windows PE, during Windows setup or the Enrollment Status Page, or while a task sequence runs. `PxeVice.exe /checkupdate` asks from the command line.
+8 seconds after it opens, and then every 6 hours, PxeVice asks GitHub for the latest release and shows a banner when there is a newer one. Nothing about you or the site is sent: it is one request for the latest release of `Baldissera88/PxeVice`, like a browser would make. It does not check as SYSTEM, in Windows PE, during Windows setup or the Enrollment Status Page, or while a task sequence runs. `PxeVice.exe /checkupdate` asks from the command line, and is stopped in the same cases.
 
 <p><img src="docs/images/pxevice-update.png" width="560" alt="The update window with the five steps and a bar"></p>
 
@@ -317,7 +317,7 @@ Installing from PxeVice is **off** until you turn on *Install updates from PxeVi
 4. installs it, with one Windows prompt for administrator rights, and
 5. opens PxeVice again with the machine you had selected.
 
-One window shows these steps. The checksum is checked again, with the file locked, just before the installer runs. A file that does not match is deleted and not installed. An update waits while a reset runs.
+One window shows these steps. The checksum is checked again, with the file locked, just before the installer runs. A file that does not match is deleted and not installed. An update waits while a reset runs, also in another PxeVice window: the helper asks the other windows to close, waits for them, never ends one, and stops with a message when one is running a reset. A PxeVice window that runs a reset does not close until the reset has finished.
 
 **When it fails**, the window says which step failed and why, and has **Retry**, **Show the log** (`install.log` in the update folder) and **Release page**. When an install was started but PxeVice is still the old version at the next start, it says so, and names the likely cause.
 
@@ -382,6 +382,7 @@ In a narrow window the buttons that do not fit fold into **More**:
 ```text
 PxeVice.exe                            Open the window
 PxeVice.exe --demo                     Open the demo
+PxeVice.exe --theme <name>             Use that theme for this run only (system, light, dark, vice, terminal, amber, synthwave)
 
 PxeVice.exe /list                      List machines with leftover PXE data or a PXE boot that was not serviced
 PxeVice.exe /requests [/hours <n>]     List the PXE boots in SMSPXE.log (default the last 24 hours, 0 for all)
@@ -470,7 +471,7 @@ They are kept in `HKCU\Software\PxeVice`.
 
 ## Try it without a site
 
-`PxeVice.exe --demo` opens a site with typical cases: a machine with a leftover Unknown record after a failed task sequence, a device whose required deployment was already offered, a kiosk PC whose deployment is for clients only, a spare PC with a firmware SMBIOS GUID that many machines share, a deleted device with its flag, and a USB network adapter. Its SMSPXE.log lines are read through the same code as a real log, and a machine that is reset PXE boots again after a few seconds. The screenshots in this README come from it. `--shot <file> --page <name> --size <W>x<H> --select <machine> --tab <n>` saves a picture of the window or of a page and closes. `--page` is one of `overview`, `machines`, `boots`, `flags`, `activity`, `health`, `settings` (with `--select <subject>`), `palette`, `update` (with `--select downloading`, `installing`, `failed` and others), `updatenotes`, `whatsnew`, `watch`, `usage`, `usage-ask`, `shortcuts`, `commandline`, `about`, `reset`, `help`, `help-problem`, `help-feature` or `help-author`. Add `--layout new` for the new layout, `--fold` for the folded sidebar and `--offline` for the lost connection line; `--tab` is 0 for Overview to 4 for Activity. A demo or screenshot run sends nothing, saves nothing and shows made-up Windows paths.
+`PxeVice.exe --demo` opens a site with typical cases: a machine with a leftover Unknown record after a failed task sequence, a device whose required deployment was already offered, a kiosk PC whose deployment is for clients only, a spare PC with a firmware SMBIOS GUID that many machines share, a deleted device with its flag, and a USB network adapter. Its SMSPXE.log lines are read through the same code as a real log, and a machine that is reset PXE boots again after a few seconds. The screenshots in this README come from it. `--shot <file> --page <name> --size <W>x<H> --select <machine> --tab <n>` saves a picture of the window or of a page and closes. `--page` is one of `overview`, `machines`, `boots`, `flags` and `activity` (with `--layout new`; in the classic layout `--tab <n>` picks the tab), `health`, `settings` (with `--select <subject>`), `palette`, `update` (with `--select downloading`, `installing`, `failed` and others), `updatenotes`, `whatsnew`, `watch`, `usage`, `usage-ask`, `shortcuts`, `commandline`, `about`, `reset`, `help`, `help-problem`, `help-feature` or `help-author`. Add `--layout new` for the new layout, `--fold` for the folded sidebar and `--offline` for the lost connection line; `--tab` is 0 for Overview to 4 for Activity. A demo or screenshot run sends nothing, asks GitHub for nothing, keeps what it changes in the settings only until it closes, writes no activity log (the files it writes before a reset go to the temporary folder) and shows made-up Windows paths.
 
 ## Privacy and safety
 

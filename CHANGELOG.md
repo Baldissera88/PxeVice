@@ -59,7 +59,7 @@ PxeVice 3.0.0 has an optional new layout with a sidebar and a command palette, o
 - **Safer downloads.** The files go to `%LOCALAPPDATA%\PxeVice\Updates`. The checksum is checked after the download and again, with the file locked, just before it is installed. PxeVice only downloads from GitHub's own hosts, and pre-releases and drafts are not offered.
 - **A release that is still being published is not offered.** A release without its files (`SHA256SUMS.txt` or the checksums GitHub gives) is skipped, and PxeVice asks again at the next check.
 - **When it checks.** 8 seconds after PxeVice opens, then every 6 hours, instead of once a day. It does not check as SYSTEM, in Windows PE, during Windows setup or the Enrollment Status Page, or while a task sequence runs.
-- **It waits for a reset.** An update waits while a reset runs.
+- **It waits for a reset.** An update waits while a reset runs, also in another PxeVice window. The helper asks the other windows to close and waits, never ends one, and stops with a message when one is running a reset. A window that runs a reset does not close until it has finished.
 - Installing from PxeVice is still **off** until you turn it on in Settings > Updates.
 - **The update to 3.0.0 itself still shows the 2.0 update window**, because the version you have runs it. From the next update you see the new window.
 
