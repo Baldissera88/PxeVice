@@ -203,7 +203,11 @@ namespace PxeVice
         protected void OpenLink(string url, string where, string fullText)
         {
             bool cut = url.IndexOf(Feedback.Escape(Feedback.CutNote), StringComparison.Ordinal) >= 0;
-            try { Process.Start(url); }
+            try
+            {
+                if (!Links.IsGitHub(url)) throw new InvalidOperationException(Links.Refused);
+                Process.Start(url);
+            }
             catch (Exception)
             {
                 bool copied = Menus.Copy(fullText);

@@ -12,6 +12,7 @@ namespace PxeVice.Tests
         {
             try
             {
+                Links_();
                 Encoding();
                 IssueLinks();
                 MailLinks();
@@ -21,6 +22,18 @@ namespace PxeVice.Tests
                 Narrow();
             }
             finally { ProblemLog.Clear(); }
+        }
+
+        static void Links_()
+        {
+            string[] ok = { "https://github.com/", "https://github.com/Baldissera88/PxeVice", "https://GitHub.com/a/b?x=1#y", "https://github.com:443/a" };
+            foreach (string u in ok) T.Check(Links.IsGitHub(u), "opened: " + u);
+            string[] bad = { null, "", "http://github.com/a", "https://evil.example/", "https://github.com.evil.example/a", "https://notgithub.com/a", "https://api.github.com/x",
+                "https://raw.githubusercontent.com/a", "https://user@github.com/a", "https://user:pw@github.com/a", "https://github.com:8443/a", "ftp://github.com/a",
+                "file:///C:/x", "javascript:alert(1)", "mailto:a@b.c", "cmd.exe", "C:\\Windows\\notepad.exe", "\\\\server\\share", "//github.com/a", "https://github.com/a b",
+                "https://github.com/a\"b", "https://github.com/\u00e5", "https://github.com/a\nb", "https:///github.com", "github.com/a" };
+            foreach (string u in bad) T.Check(!Links.IsGitHub(u), "refused: " + (u ?? "null"));
+            T.Check(Links.Refused.Contains("github.com"), "the status line says why");
         }
 
         static void Encoding()
@@ -62,6 +75,8 @@ namespace PxeVice.Tests
             r.What = new string('x', 20000);
             T.Check(r.IssueUrl().Length <= Feedback.MaxIssueUrl, "a long text is cut so the link fits");
             T.Check(Query(r.IssueUrl())["what-happened"].Contains(Feedback.CutNote), "a cut text says so");
+            T.Check(Links.IsGitHub(r.IssueUrl()) && Links.IsGitHub(url), "the issue links PxeVice makes are links it opens");
+            T.Check(Links.IsGitHub(Feedback.RepoUrl) && Links.IsGitHub(Feedback.Discussions + "/new/choose") && Links.IsGitHub(Updater.ReleasesUrl + "/tag/v3.0.0"), "the repo's own pages are links it opens");
         }
 
         static void MailLinks()

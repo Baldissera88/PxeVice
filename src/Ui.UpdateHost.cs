@@ -16,7 +16,7 @@ namespace PxeVice
 
         public static void OpenRelease(string url)
         {
-            if (!ReleaseNotes.IsWebLink(url)) url = Updater.ReleasesUrl;
+            if (!Links.IsGitHub(url)) url = Updater.ReleasesUrl;
             try { Process.Start(url); }
             catch (Exception) { Safe.Say("Could not open " + url); }
         }

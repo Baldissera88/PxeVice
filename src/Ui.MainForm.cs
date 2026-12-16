@@ -2222,6 +2222,11 @@ namespace PxeVice
 
         void OpenUrl(string url)
         {
+            if (!Links.IsGitHub(url))
+            {
+                Status(Links.Refused);
+                return;
+            }
             try { Process.Start(url); }
             catch (Exception) { Status(Menus.Copy(url) ? "Could not open the browser. The link is on the clipboard." : "Could not open the browser: " + url); }
         }
