@@ -802,6 +802,11 @@ namespace PxeVice
             }
             Reopen = reopen.ToArray();
             Version = Updater.FolderVersion(File);
+            OtherPids = OtherPxeVices;
+            ResetRunningIn = ResetSignal.IsRunning;
+            AskToClose = AskProcessToClose;
+            Exited = ProcessGone;
+            Pause = Thread.Sleep;
             Close = ClosePxeVice;
             Install = delegate { return Msi ? InstallMsi() : ReplaceExe(); };
             StartAgain = StartPxeVice;
@@ -825,17 +830,24 @@ namespace PxeVice
             get { return Msi ? Path.Combine(Path.GetDirectoryName(File) ?? "", "install.log") : null; }
         }
 
+        public const string ResetInOtherWindow = "PxeVice is running a reset in another window. Wait until it has finished, then try again.";
+        public const string CloseOtherWindows = "Close the other PxeVice windows first, then try again.";
+
         public void Run(IUpdateProgress ui)
         {
-            ui.Step(UpdateStep.Closing, UpdateSteps.Text(UpdateStep.Closing, Version, Msi));
-            try { Close(); } catch (Exception) { }
             string problem;
             while (true)
             {
-                ui.Step(UpdateStep.Installing, UpdateSteps.Text(UpdateStep.Installing, Version, Msi));
-                try { problem = Install(); }
-                catch (Exception ex) { problem = "The update stopped: " + ex.Message; }
-                if (problem == null) break;
+                ui.Step(UpdateStep.Closing, UpdateSteps.Text(UpdateStep.Closing, Version, Msi));
+                try { problem = Close(); }
+                catch (Exception ex) { problem = "PxeVice could not be closed: " + ex.Message; }
+                if (problem == null)
+                {
+                    ui.Step(UpdateStep.Installing, UpdateSteps.Text(UpdateStep.Installing, Version, Msi));
+                    try { problem = Install(); }
+                    catch (Exception ex) { problem = "The update stopped: " + ex.Message; }
+                    if (problem == null) break;
+                }
                 UpdateChoice c = ui.Failed(problem, LogPath != null && System.IO.File.Exists(LogPath) ? LogPath : null);
                 if (c == UpdateChoice.Retry) continue;
                 if (c == UpdateChoice.ReleasePage) OpenReleasePage();
@@ -852,19 +864,46 @@ namespace PxeVice
             ui.Finish();
         }
 
+        // What the helper needs to know about other PxeVice processes. Each can be replaced in the tests.
+        public Func<List<int>> OtherPids;
+        public Func<int, bool> ResetRunningIn;
+        public Action<int> AskToClose;
+        public Func<int, bool> Exited;
+        public Action<int> Pause;
+        public int ParentWaitMs = 15000, OthersWaitMs = 30000;
+
+        // Waits for the PxeVice that started the update, then asks the other PxeVice windows to close. Nothing is ever killed: a
+        // reset that runs in a window would stop half way. Returns what keeps the update from going on, or null.
         string ClosePxeVice()
         {
-            System.Diagnostics.Process parent = null;
-            try { parent = System.Diagnostics.Process.GetProcessById(Pid); } catch (Exception) { }
-            if (parent != null)
-                using (parent)
-                {
-                    bool gone = false;
-                    try { gone = parent.WaitForExit(15000); } catch (Exception) { gone = true; }
-                    if (!gone) CloseOrKill(parent);
-                }
-            CloseOthers();
-            return null;
+            if (!WaitGone(new List<int>(new int[] { Pid }), ParentWaitMs))
+                return ResetRunningIn(Pid) ? ResetInOtherWindow : "PxeVice did not close. Close it, then try again.";
+            return CloseOthers();
+        }
+
+        // Waits until all of the processes have gone, in steps of a quarter of a second. A reset that starts in the meantime stops it.
+        bool WaitGone(List<int> pids, int ms)
+        {
+            for (int waited = 0; ; waited += 250)
+            {
+                pids.RemoveAll(delegate (int p) { return Exited(p); });
+                if (pids.Count == 0) return true;
+                if (waited >= ms) return false;
+                foreach (int p in pids) if (ResetRunningIn(p)) return false;
+                Pause(250);
+            }
+        }
+
+        // Other windows of the same PxeVice.exe: one that runs a reset stops the update. The others are asked to close, and waited for.
+        public string CloseOthers()
+        {
+            List<int> pids = OtherPids();
+            if (pids.Count == 0) return null;
+            foreach (int p in pids) if (ResetRunningIn(p)) return ResetInOtherWindow;
+            foreach (int p in pids) { try { AskToClose(p); } catch (Exception) { } }
+            if (WaitGone(pids, OthersWaitMs)) return null;
+            foreach (int p in pids) if (ResetRunningIn(p)) return ResetInOtherWindow;
+            return CloseOtherWindows;
         }
 
         string StartPxeVice()
@@ -878,37 +917,39 @@ namespace PxeVice
             return null;
         }
 
-        // Other windows of the same PxeVice.exe, which would keep the file in use.
-        void CloseOthers()
+        static bool ProcessGone(int pid)
         {
+            try
+            {
+                using (System.Diagnostics.Process p = System.Diagnostics.Process.GetProcessById(pid)) return p.HasExited;
+            }
+            catch (Exception) { return true; }
+        }
+
+        List<int> OtherPxeVices()
+        {
+            List<int> found = new List<int>();
             string name = Path.GetFileNameWithoutExtension(Target);
             string full = Path.GetFullPath(Target);
             System.Diagnostics.Process[] all;
             try { all = System.Diagnostics.Process.GetProcessesByName(name); }
-            catch (Exception) { return; }
+            catch (Exception) { return found; }
             int self = System.Diagnostics.Process.GetCurrentProcess().Id;
             foreach (System.Diagnostics.Process p in all)
                 using (p)
                 {
-                    if (p.Id == self) continue;
+                    if (p.Id == self || p.Id == Pid) continue;
                     string path = null;
                     try { path = p.MainModule.FileName; } catch (Exception) { }
                     if (path == null || !string.Equals(Path.GetFullPath(path), full, StringComparison.OrdinalIgnoreCase)) continue;
-                    CloseOrKill(p);
+                    found.Add(p.Id);
                 }
+            return found;
         }
 
-        static void CloseOrKill(System.Diagnostics.Process p)
+        static void AskProcessToClose(int pid)
         {
-            try { if (p.HasExited) return; } catch (Exception) { return; }
-            try { p.CloseMainWindow(); } catch (Exception) { }
-            try { if (p.WaitForExit(8000)) return; } catch (Exception) { return; }
-            try
-            {
-                p.Kill();
-                p.WaitForExit(5000);
-            }
-            catch (Exception) { }
+            using (System.Diagnostics.Process p = System.Diagnostics.Process.GetProcessById(pid)) p.CloseMainWindow();
         }
 
         // What an exit code of msiexec means for the person, with the log to read. Null when it is a success.

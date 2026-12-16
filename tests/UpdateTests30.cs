@@ -38,6 +38,7 @@ namespace PxeVice.Tests
             Prepared(prefs);
             Gates(prefs);
             Job();
+            OtherWindows();
             Notes();
             Updater.CheckGate = null;
             Updater.InstallGate = null;
@@ -437,7 +438,7 @@ namespace PxeVice.Tests
                 ui = new FakeUi();
                 ui.Answers.Enqueue(UpdateChoice.Retry);
                 j.Run(ui);
-                T.Equal("Closing,Installing,Failed:Windows Installer stopped with code 1603.,Installing,Starting,Finish", string.Join(",", ui.Log.ToArray()), "Retry runs the install again");
+                T.Equal("Closing,Installing,Failed:Windows Installer stopped with code 1603.,Closing,Installing,Starting,Finish", string.Join(",", ui.Log.ToArray()), "Retry closes and runs the install again");
                 T.Check(j.Result == 0 && forgot == 0, "and then the update is good");
 
                 // A failed install: the release page, and PxeVice starts again.
@@ -478,6 +479,97 @@ namespace PxeVice.Tests
                 ui = new FakeUi();
                 j.Run(ui);
                 T.Check(ui.Log.Exists(delegate (string s) { return s.StartsWith("Failed:no@") && s.EndsWith("install.log"); }), "the log is offered when it is there");
+            }
+            finally { TryDelete(Path.GetDirectoryName(dir)); }
+        }
+
+        // Other PxeVice windows: asked to close, waited for, never killed, and a reset in one of them stops the update.
+        static void OtherWindows()
+        {
+            T.Check(!ResetSignal.IsRunning(System.Diagnostics.Process.GetCurrentProcess().Id), "no reset signal at first");
+            ResetSignal.Begin();
+            ResetSignal.Begin();
+            int me = System.Diagnostics.Process.GetCurrentProcess().Id;
+            T.Check(ResetSignal.IsRunning(me), "a running reset is signalled");
+            ResetSignal.End();
+            T.Check(ResetSignal.IsRunning(me), "the signal stays while a second reset runs");
+            ResetSignal.End();
+            T.Check(!ResetSignal.IsRunning(me), "and goes when the last reset has ended");
+            ResetSignal.End();
+            T.Check(!ResetSignal.IsRunning(me), "an extra End does no harm");
+
+            string[] args = { "--apply-update", "exe:" + new string('a', 64), "/t/PxeVice-update-9.1.0/PxeVice.exe", "/t/PxeVice.exe", "1" };
+            UpdateJob j = new UpdateJob(args);
+            List<int> asked = new List<int>();
+            HashSet<int> gone = new HashSet<int>();
+            HashSet<int> resetting = new HashSet<int>();
+            int pauses = 0;
+            j.OtherPids = delegate { return new List<int>(new int[] { 11, 12 }); };
+            j.ResetRunningIn = delegate (int p) { return resetting.Contains(p); };
+            j.AskToClose = delegate (int p) { asked.Add(p); };
+            j.Exited = delegate (int p) { return gone.Contains(p); };
+            j.Pause = delegate (int ms) { pauses++; };
+            j.OthersWaitMs = 1000;
+            j.ParentWaitMs = 1000;
+
+            // A reset in one window: nobody is asked to close.
+            resetting.Add(12);
+            T.Equal(UpdateJob.ResetInOtherWindow, j.CloseOthers(), "a reset in another window stops the update");
+            T.Equal(0, asked.Count, "and no window is asked to close");
+            resetting.Clear();
+
+            // Windows that close after being asked.
+            j.AskToClose = delegate (int p) { asked.Add(p); gone.Add(p); };
+            T.Equal(null, j.CloseOthers(), "windows that close let the update go on");
+            T.Equal("11,12", string.Join(",", asked.ConvertAll<string>(delegate (int p) { return p.ToString(); }).ToArray()), "both were asked");
+
+            // A window that stays open: the update says so and kills nothing.
+            gone.Clear();
+            asked.Clear();
+            pauses = 0;
+            j.AskToClose = delegate (int p) { asked.Add(p); };
+            T.Equal(UpdateJob.CloseOtherWindows, j.CloseOthers(), "a window that does not close is named as the problem");
+            T.Check(pauses > 0 && pauses <= 5, "it waited, but not forever");
+
+            // A reset that starts while waiting.
+            gone.Clear();
+            asked.Clear();
+            j.AskToClose = delegate (int p) { asked.Add(p); resetting.Add(11); };
+            T.Equal(UpdateJob.ResetInOtherWindow, j.CloseOthers(), "a reset that starts while waiting stops the update");
+            resetting.Clear();
+
+            // No other windows.
+            j.OtherPids = delegate { return new List<int>(); };
+            T.Equal(null, j.CloseOthers(), "no other windows, nothing to do");
+
+            // The Close step of the job: its problem is shown, Retry closes again, and nothing is installed without it.
+            string dir = Path.Combine(Path.GetTempPath(), "pxevice-test-" + Guid.NewGuid().ToString("N"), "PxeVice-update-9.1.0");
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string[] a2 = { "--apply-update", "msi:" + new string('a', 64), Path.Combine(dir, "PxeVice.msi"), "/t/PxeVice.exe", "1" };
+                UpdateJob k = new UpdateJob(a2);
+                int closes = 0, installs = 0, starts = 0;
+                k.Close = delegate { return ++closes == 1 ? UpdateJob.ResetInOtherWindow : null; };
+                k.Install = delegate { installs++; return null; };
+                k.StartAgain = delegate { starts++; return null; };
+                k.ForgetExpected = delegate { };
+                FakeUi ui = new FakeUi();
+                ui.Answers.Enqueue(UpdateChoice.Retry);
+                k.Run(ui);
+                T.Equal("Closing,Failed:" + UpdateJob.ResetInOtherWindow + ",Closing,Installing,Starting,Finish", string.Join(",", ui.Log.ToArray()), "Retry closes again, then installs");
+                T.Check(k.Result == 0 && closes == 2 && installs == 1, "the update goes through after the reset has finished");
+
+                k = new UpdateJob(a2);
+                closes = 0; installs = 0; starts = 0;
+                int forgot = 0;
+                k.Close = delegate { closes++; return UpdateJob.CloseOtherWindows; };
+                k.Install = delegate { installs++; return null; };
+                k.StartAgain = delegate { starts++; return null; };
+                k.ForgetExpected = delegate { forgot++; };
+                ui = new FakeUi();
+                k.Run(ui);
+                T.Check(installs == 0 && starts == 1 && forgot == 1 && k.Result == 1, "a window that stays open: nothing is installed, PxeVice starts again, result 1");
             }
             finally { TryDelete(Path.GetDirectoryName(dir)); }
         }

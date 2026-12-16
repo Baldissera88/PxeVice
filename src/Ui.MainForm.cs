@@ -1712,6 +1712,7 @@ namespace PxeVice
             if (plan.Count(StepKind.RestartService) > 0) UsageCounter.Add("restart_pxe");
             if (!string.IsNullOrEmpty(ticketText)) UsageCounter.Add("ticket");
             ResetRunning = true;
+            ResetSignal.Begin();
             busy = true;
             busyBar.Running = true;
             bRefresh.Enabled = false;
@@ -1742,6 +1743,7 @@ namespace PxeVice
         void Ran(List<Activity> done, Exception err, List<Machine> sel, DateTime started, Plan plan)
         {
             ResetRunning = false;
+            ResetSignal.End();
             busy = false;
             busyBar.Running = false;
             bRefresh.Enabled = true;
@@ -2278,6 +2280,14 @@ namespace PxeVice
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            // Closing in the middle of a reset leaves a machine half done, so the window stays until it has finished. Windows
+            // shutting down is not stopped.
+            if (ResetRunning && e.CloseReason != CloseReason.WindowsShutDown && e.CloseReason != CloseReason.TaskManagerClosing)
+            {
+                e.Cancel = true;
+                Status("A reset is running. PxeVice closes when you ask again after it has finished.");
+                return;
+            }
             ClosingOps();
             watchTimer.Enabled = false;
             Rectangle r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
