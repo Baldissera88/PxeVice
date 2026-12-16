@@ -501,15 +501,15 @@ namespace PxeVice.Tests
             UsageData u = NewData(s, new Dictionary<string, string>(), posted, delegate { return clock; });
             u.SetOn(true);
             u.Count("starts");
-            T.Check(u.SendPending(DateTime.UtcNow) && posted.Count == 0, "today is not sent: it is not over");
+            T.Check(u.SendPending(clock) && posted.Count == 0, "today is not sent: it is not over");
             clock = clock.AddDays(1);
             u.Count("starts");
             T.Equal(1, u.PendingDays().Count, "yesterday waits to be sent");
-            T.Check(u.SendPending(DateTime.UtcNow), "the day is sent");
+            T.Check(u.SendPending(clock), "the day is sent");
             T.Equal(1, posted.Count, "one message");
             T.Check(posted[0].StartsWith("[") && posted[0].Contains("\"day\":\"2026-12-15\""), "it holds yesterday");
-            T.Check(!posted[0].Contains("2026-12-16"), "and not today");
-            T.Check(u.SendPending(DateTime.UtcNow) && posted.Count == 1, "once a day: nothing more to send");
+            T.Check(!posted[0].Contains("\"day\":\"2026-12-16\""), "and not today");
+            T.Check(u.SendPending(clock) && posted.Count == 1, "once a day: nothing more to send");
             T.Equal(0, u.PendingDays().Count, "nothing waits");
 
             // A failed send keeps the day, and days older than 7 are dropped.
