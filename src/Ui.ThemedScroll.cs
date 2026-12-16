@@ -38,11 +38,26 @@ namespace PxeVice
             target.Resize += place;
             target.Move += place;
             target.VisibleChanged += place;
+            // A hidden panel is not watched: the bar looks only while the panel is shown.
+            target.VisibleChanged += delegate { bar.Watching(); };
             target.Scroll += delegate { bar.Sync(); };
             target.Disposed += delegate { bar.watch.Stop(); bar.watch.Dispose(); if (!bar.IsDisposed) bar.Dispose(); };
-            target.HandleCreated += delegate { bar.Place(); bar.watch.Start(); };
+            target.HandleCreated += delegate { bar.Place(); bar.Watching(); };
             bar.Place();
             return bar;
+        }
+
+        // The timer runs while the panel is shown, and stops while it is hidden.
+        void Watching()
+        {
+            try
+            {
+                if (IsDisposed || target.IsDisposed) return;
+                bool on = target.IsHandleCreated && target.Visible;
+                if (on && !watch.Enabled) watch.Start();
+                else if (!on && watch.Enabled) watch.Stop();
+            }
+            catch (Exception) { }
         }
 
         int View { get { return target.ClientSize.Height; } }
@@ -75,6 +90,8 @@ namespace PxeVice
                 if (IsDisposed || target.IsDisposed) return;
                 int pos = Pos, view = View, content = Content;
                 bool show = target.Visible && target.VerticalScroll.Visible && content > view;
+                // A page that is brought to the front after the bar was placed would cover it, and the Windows bar would show.
+                if (show && Visible && Parent != null && Parent.Controls.GetChildIndex(this) != 0) BringToFront();
                 if (Visible != show)
                 {
                     Visible = show;
