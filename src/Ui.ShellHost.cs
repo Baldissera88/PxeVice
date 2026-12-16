@@ -101,6 +101,7 @@ namespace PxeVice
             if (newLayout == toNew && sidebar.Visible == toNew) return;
             newLayout = toNew;
             AboutDialog.LayoutKeys = toNew;
+            machines.Fluid = requests.Fluid = flags.Fluid = activity.Fluid = toNew;
             SuspendLayout();
             try
             {

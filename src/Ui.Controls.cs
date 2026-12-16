@@ -654,6 +654,32 @@ namespace PxeVice
         public int Min = 40, Importance;
         internal DataGridViewColumn GridColumn;
         bool fill;
+        // Set by the table. Only in the new layout (a Fluid table) a column that takes the width that is left is one, with a floor.
+        // The classic layout keeps what PxeVice 2.0 did: the columns have their own widths, and none is narrower than 40 px.
+        internal bool Floor;
+
+        internal int MinimumPixels()
+        {
+            return Dpi.S(Floor ? Math.Max(Min, fill ? ColumnFit.FillFloor(Width) : 40) : 40);
+        }
+
+        // The grid column as it should be now, from Fill and Floor.
+        internal void Apply()
+        {
+            if (GridColumn == null) return;
+            bool fluid = fill && Floor;
+            if (fluid)
+            {
+                GridColumn.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+                GridColumn.FillWeight = Width;
+            }
+            else if (GridColumn.AutoSizeMode == DataGridViewAutoSizeColumnMode.Fill)
+            {
+                GridColumn.AutoSizeMode = DataGridViewAutoSizeColumnMode.NotSet;
+                GridColumn.Width = Dpi.S(Width);
+            }
+            GridColumn.MinimumWidth = MinimumPixels();
+        }
 
         // The column takes a share of the width that is left. It can be set after the column was added.
         public bool Fill
@@ -662,10 +688,7 @@ namespace PxeVice
             set
             {
                 fill = value;
-                if (GridColumn == null) return;
-                GridColumn.AutoSizeMode = value ? DataGridViewAutoSizeColumnMode.Fill : DataGridViewAutoSizeColumnMode.NotSet;
-                if (value) GridColumn.FillWeight = Width;
-                GridColumn.MinimumWidth = Dpi.S(Math.Max(Min, value ? ColumnFit.FillFloor(Width) : 40));
+                Apply();
             }
         }
 
@@ -834,6 +857,25 @@ namespace PxeVice
             set { fits = value; if (value) FitColumns(); }
         }
 
+        bool fluid;
+
+        // The new layout: a column that takes the width that is left does, and keeps a floor. Off in the classic layout, which
+        // has the columns of PxeVice 2.0.
+        public bool Fluid
+        {
+            get { return fluid; }
+            set
+            {
+                if (fluid == value) return;
+                fluid = value;
+                foreach (Column<T> c in columns)
+                {
+                    c.Floor = value;
+                    c.Apply();
+                }
+            }
+        }
+
         void FitColumns()
         {
             try
@@ -935,8 +977,9 @@ namespace PxeVice
             col.HeaderText = c.Header;
             col.SortMode = DataGridViewColumnSortMode.Programmatic;
             col.Width = Dpi.S(c.Width);
-            col.MinimumWidth = Dpi.S(Math.Max(c.Min, c.Fill ? ColumnFit.FillFloor(c.Width) : 40));
-            if (c.Fill)
+            c.Floor = fluid;
+            col.MinimumWidth = c.MinimumPixels();
+            if (c.Fill && fluid)
             {
                 col.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
                 col.FillWeight = c.Width;
