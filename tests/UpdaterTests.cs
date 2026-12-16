@@ -65,9 +65,9 @@ namespace PxeVice.Tests
             }
             finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
 
-            string args = Updater.HelperArgs(@"C:\u\PxeVice-update-0.4.0\PxeVice.msi", null, @"C:\Program Files\PxeVice\PxeVice.exe", 42, null);
-            T.Equal("--apply-update msi \"C:\\u\\PxeVice-update-0.4.0\\PxeVice.msi\" \"C:\\Program Files\\PxeVice\\PxeVice.exe\" 42", args, "helper arguments");
-            T.Check(UpdateJob.Is(new string[] { "--apply-update", "exe", "a", "b", "1" }), "helper arguments are recognised");
+            string args = Updater.HelperArgs(@"C:\u\PxeVice-update-0.4.0\PxeVice.msi", new string('b', 64), @"C:\Program Files\PxeVice\PxeVice.exe", 42, null);
+            T.Equal("--apply-update msi:" + new string('b', 64) + " \"C:\\u\\PxeVice-update-0.4.0\\PxeVice.msi\" \"C:\\Program Files\\PxeVice\\PxeVice.exe\" 42", args, "helper arguments");
+            T.Check(UpdateJob.Is(new string[] { "--apply-update", "exe:" + new string('a', 64), "a", "b", "1" }), "helper arguments are recognised");
             T.Check(!UpdateJob.Is(new string[] { "/list" }), "other arguments are not");
 
             // The check.

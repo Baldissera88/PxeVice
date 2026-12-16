@@ -513,7 +513,7 @@ namespace PxeVice
         // SHA256SUMS.txt lists a few files in a few hundred bytes. A larger one is not read.
         public const long MaxSums = 64 * 1024;
 
-        static bool IsHex(string s)
+        public static bool IsHex(string s)
         {
             foreach (char c in s)
                 if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;
@@ -685,15 +685,15 @@ namespace PxeVice
             return new string[] { "--select", selectedMachine };
         }
 
-        // The arguments for the helper: --apply-update msi|exe[:<sha256>] "<file>" "<target>" <pid> ["--select" "<machine>"].
-        // The helper is a copy of this same exe, so both ends always agree on this form. The form without a hash and without
-        // more arguments, which PxeVice 2.0 wrote, is still read.
+        // The arguments for the helper: --apply-update msi|exe:<sha256> "<file>" "<target>" <pid> ["--select" "<machine>"].
+        // The helper is a copy of this same exe, so both ends always agree on this form. The hash is not optional: a helper that
+        // gets none installs nothing, so it is refused here already.
         public static string HelperArgs(string file, string hash, string target, int pid, string[] reopen)
         {
+            if (hash == null || hash.Length != 64 || !IsHex(hash)) throw new ArgumentException("The update helper needs the SHA-256 of the file.", "hash");
             bool msi = file.EndsWith(".msi", StringComparison.OrdinalIgnoreCase);
             StringBuilder a = new StringBuilder();
-            a.Append("--apply-update ").Append(msi ? "msi" : "exe");
-            if (hash != null && hash.Length == 64 && IsHex(hash)) a.Append(':').Append(hash.ToLowerInvariant());
+            a.Append("--apply-update ").Append(msi ? "msi" : "exe").Append(':').Append(hash.ToLowerInvariant());
             a.Append(' ').Append(Quote(file));
             a.Append(' ').Append(Quote(target));
             a.Append(' ').Append(pid.ToString(CultureInfo.InvariantCulture));
@@ -715,32 +715,24 @@ namespace PxeVice
         public static bool HandedOff;
 
         // Starts a copy of this exe from the work folder as the helper. It closes PxeVice, installs and starts it again.
-        // Returns the helper, so that the caller can wait until its window is up.
+        // Returns the helper, so that the caller can wait until its window is up. When the helper cannot start there is no other
+        // way to install: nothing would hold the checked file while msiexec reads it. The caller offers Retry and the release page.
         public static System.Diagnostics.Process Launch(string file, string hash, string[] reopen, string exePath)
         {
-            bool msi = file.EndsWith(".msi", StringComparison.OrdinalIgnoreCase);
             string dir = Path.GetDirectoryName(file);
             string helper = Path.Combine(dir, "PxeVice-updater.exe");
-            File.Copy(exePath, helper, true);
-            System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(helper, HelperArgs(file, hash, exePath, System.Diagnostics.Process.GetCurrentProcess().Id, reopen));
-            psi.UseShellExecute = false;
-            psi.WorkingDirectory = dir;
+            string args = HelperArgs(file, hash, exePath, System.Diagnostics.Process.GetCurrentProcess().Id, reopen);
             try
             {
+                File.Copy(exePath, helper, true);
+                System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(helper, args);
+                psi.UseShellExecute = false;
+                psi.WorkingDirectory = dir;
                 return System.Diagnostics.Process.Start(psi);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                if (!msi) throw;
-                // Without the helper nothing holds the file while msiexec runs, so it is at least checked again first. There is no
-                // update window either, so Windows Installer shows its own progress (/passive), not nothing.
-                using (FileStream held = OpenChecked(file, hash)) { }
-                System.Diagnostics.ProcessStartInfo inst = new System.Diagnostics.ProcessStartInfo(
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe"),
-                    "/i " + Quote(file) + " /passive /norestart");
-                inst.UseShellExecute = true;
-                inst.Verb = "runas";
-                return System.Diagnostics.Process.Start(inst);
+                throw new InvalidOperationException("The update helper could not start: " + ex.Message);
             }
         }
 
@@ -782,10 +774,12 @@ namespace PxeVice
 
         public UpdateJob(string[] args)
         {
+            if (!Is(args)) throw new ArgumentException("These are not the arguments of the update helper.", "args");
             // "msi" or "exe", then ":" and the hash the file was checked against.
-            string kind = args[1] ?? "";
+            string kind = args[1];
             int colon = kind.IndexOf(':');
-            if (colon >= 0) { Hash = kind.Substring(colon + 1); kind = kind.Substring(0, colon); }
+            Hash = kind.Substring(colon + 1).ToLowerInvariant();
+            kind = kind.Substring(0, colon);
             Msi = kind == "msi";
             File = args[2];
             Target = args[3];
@@ -814,14 +808,16 @@ namespace PxeVice
             ForgetExpected = delegate { Updater.SetPref(Updater.ExpectedPref, null); };
         }
 
-        // True for the arguments of the helper: the new form with a hash, and the old one of PxeVice 2.0 without it.
+        // True for the arguments of the helper: msi:<sha256> or exe:<sha256>. Arguments without the hash are not the helper's: nothing
+        // is installed that was not checked.
         public static bool Is(string[] args)
         {
             if (args == null || args.Length < 5 || args[0] != "--apply-update") return false;
             string k = args[1] ?? "";
             int colon = k.IndexOf(':');
-            if (colon >= 0) k = k.Substring(0, colon);
-            return k == "msi" || k == "exe";
+            if (colon < 0) return false;
+            string kind = k.Substring(0, colon), hash = k.Substring(colon + 1);
+            return (kind == "msi" || kind == "exe") && hash.Length == 64 && Updater.IsHex(hash);
         }
 
         // Where Windows Installer writes its log.
@@ -966,10 +962,10 @@ namespace PxeVice
 
         // /qn: Windows Installer shows no window of its own, so the only window is the update window. /l*v: its log, which is
         // named in the message when something goes wrong. Windows asks for administrator rights once.
-        // The file held open for reading, after checking its hash again. The old form of the arguments has no hash: the file is only held.
+        // The file held open for reading, after checking its hash again.
         FileStream Hold()
         {
-            return Hash == null ? new FileStream(File, FileMode.Open, FileAccess.Read, FileShare.Read) : Updater.OpenChecked(File, Hash);
+            return Updater.OpenChecked(File, Hash);
         }
 
         string InstallMsi()

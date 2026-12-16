@@ -149,7 +149,13 @@ namespace PxeVice.Tests
             string hash = new string('a', 64);
             string a = Updater.HelperArgs("C:\\u\\x\\PxeVice.msi", hash.ToUpperInvariant(), "C:\\Program Files\\PxeVice\\PxeVice.exe", 7, new string[] { "--select", "PC 01" });
             T.Equal("--apply-update msi:" + hash + " \"C:\\u\\x\\PxeVice.msi\" \"C:\\Program Files\\PxeVice\\PxeVice.exe\" 7 \"--select\" \"PC 01\"", a, "helper arguments with hash and machine");
-            T.Equal("--apply-update exe \"C:\\u\\PxeVice.exe\" \"C:\\a\\PxeVice.exe\" 3", Updater.HelperArgs("C:\\u\\PxeVice.exe", "short", "C:\\a\\PxeVice.exe", 3, new string[0]), "a hash that is no hash is left out");
+            foreach (string bad in new string[] { null, "", "short", new string('a', 63), new string('a', 65), new string('g', 64) })
+            {
+                bool threw = false;
+                try { Updater.HelperArgs("C:\\u\\PxeVice.exe", bad, "C:\\a\\PxeVice.exe", 3, new string[0]); }
+                catch (ArgumentException) { threw = true; }
+                T.Check(threw, "a hash that is no hash is refused: " + (bad ?? "null"));
+            }
             T.Equal("\"D:\\\\\"", Updater.Quote("D:\\"), "a trailing backslash is doubled");
             T.Equal("\"ab\"", Updater.Quote("a\"b"), "quotes are dropped");
             T.Equal(0, Updater.ReopenArgs(null).Length, "no machine, no arguments");
@@ -166,18 +172,57 @@ namespace PxeVice.Tests
             T.Equal("--select|PC01", string.Join("|", j.Reopen), "helper keeps the machine");
             T.Equal(Path.Combine(dir, "install.log"), j.LogPath, "log next to the MSI");
 
-            // The form of PxeVice 2.0: no hash, no more arguments.
-            string[] old = { "--apply-update", "exe", file.Replace(".msi", ".exe"), "/opt/x/PxeVice.exe", "42" };
-            T.Check(UpdateJob.Is(old), "the old five arguments are still recognised");
-            UpdateJob o = new UpdateJob(old);
-            T.Check(!o.Msi && o.Hash == null && o.Reopen.Length == 0 && o.LogPath == null, "the old form has no hash and nothing to reopen");
-            T.Check(!UpdateJob.Is(new string[] { "--apply-update", "zip", "a", "b", "1" }) && !UpdateJob.Is(new string[] { "--apply-update", "msi", "a" }) && !UpdateJob.Is(null) && !UpdateJob.Is(new string[] { "/list" }), "other arguments are not");
+            // The form of PxeVice 2.0, and any form without a hash, is not the helper's: nothing is installed unchecked.
+            string exeFile = file.Replace(".msi", ".exe");
+            string[] old = { "--apply-update", "exe", exeFile, "/opt/x/PxeVice.exe", "42" };
+            T.Check(!UpdateJob.Is(old), "arguments without a hash are refused");
+            T.Check(!UpdateJob.Is(new string[] { "--apply-update", "msi:", file, "/t", "1" }) && !UpdateJob.Is(new string[] { "--apply-update", "msi:abc", file, "/t", "1" })
+                && !UpdateJob.Is(new string[] { "--apply-update", "msi:" + new string('z', 64), file, "/t", "1" }), "a short or non-hex hash is refused");
+            T.Check(!UpdateJob.Is(new string[] { "--apply-update", "zip:" + hash, "a", "b", "1" }) && !UpdateJob.Is(new string[] { "--apply-update", "msi:" + hash, "a" }) && !UpdateJob.Is(null) && !UpdateJob.Is(new string[] { "/list" }), "other arguments are not");
+            bool refused = false;
+            try { new UpdateJob(old); }
+            catch (ArgumentException) { refused = true; }
+            T.Check(refused, "the job does not start from arguments without a hash");
+            UpdateJob o = new UpdateJob(new string[] { "--apply-update", "exe:" + hash.ToUpperInvariant(), exeFile, "/opt/x/PxeVice.exe", "42" });
+            T.Check(!o.Msi && o.Hash == hash && o.Reopen.Length == 0 && o.LogPath == null, "an exe job has a hash (lower case) and nothing to reopen");
+
+            // What Updater writes comes through Program.Main's first step intact, with the machine to select again.
+            string line = Updater.HelperArgs(file, hash, "C:\\Program Files\\PxeVice\\PxeVice.exe", 42, Updater.ReopenArgs("PC 01"));
+            string[] split = SplitLine(line);
+            T.Check(UpdateJob.Is(split), "the helper's own line is recognised as it is");
+            UpdateJob r = new UpdateJob(split);
+            T.Equal("--select|PC 01", string.Join("|", r.Reopen), "the machine to select again reaches the helper");
+            T.Equal("C:\\Program Files\\PxeVice\\PxeVice.exe", r.Target, "and the target with its spaces");
 
             // Only --select is passed on: nothing else can ride along.
-            UpdateJob x = new UpdateJob(new string[] { "--apply-update", "exe", file, "/t", "1", "--select", "A", "/reset", "B" });
+            UpdateJob x = new UpdateJob(new string[] { "--apply-update", "exe:" + hash, file, "/t", "1", "--select", "A", "/reset", "B" });
             T.Equal("--select|A", string.Join("|", x.Reopen), "other arguments are not passed on");
-            UpdateJob y = new UpdateJob(new string[] { "--apply-update", "exe", file, "/t", "1", "/reset", "B" });
+            UpdateJob y = new UpdateJob(new string[] { "--apply-update", "exe:" + hash, file, "/t", "1", "/reset", "B" });
             T.Equal(0, y.Reopen.Length, "an argument that is not --select ends the list");
+        }
+
+        // The command line as Windows splits it: quotes group, a backslash before a quote is an escape.
+        static string[] SplitLine(string line)
+        {
+            List<string> r = new List<string>();
+            StringBuilder cur = new StringBuilder();
+            bool inQ = false, any = false;
+            for (int i = 0; i < line.Length; i++)
+            {
+                char c = line[i];
+                if (c == '\\')
+                {
+                    int n = 0;
+                    while (i < line.Length && line[i] == '\\') { n++; i++; }
+                    if (i < line.Length && line[i] == '"') { cur.Append('\\', n / 2); if (n % 2 == 1) { cur.Append('"'); any = true; continue; } i--; continue; }
+                    cur.Append('\\', n); i--; any = true; continue;
+                }
+                if (c == '"') { inQ = !inQ; any = true; continue; }
+                if (c == ' ' && !inQ) { if (any) r.Add(cur.ToString()); cur.Length = 0; any = false; continue; }
+                cur.Append(c); any = true;
+            }
+            if (any) r.Add(cur.ToString());
+            return r.ToArray();
         }
 
         static void Checked()

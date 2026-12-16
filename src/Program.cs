@@ -134,6 +134,9 @@ namespace PxeVice
         public static int Main(string[] args)
         {
             args = args ?? new string[0];
+            // The helper of an update is read from the arguments as they are: the options below would take away --select, which it
+            // passes on to the new PxeVice.
+            if (UpdateJob.Is(args)) return UpdateHelper.Run(args);
             // --theme <name> (or /theme <name>) sets the theme for this run only.
             {
                 List<string> rest = new List<string>();
@@ -163,7 +166,6 @@ namespace PxeVice
                 }
                 args = rest.ToArray();
             }
-            if (UpdateJob.Is(args)) return UpdateHelper.Run(args);
             bool demo = false;
             foreach (string a in args ?? new string[0]) if (Cli.IsDemo(a)) demo = true;
             ShownPath.Self = Location;
