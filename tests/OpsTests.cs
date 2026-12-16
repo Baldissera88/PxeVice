@@ -354,6 +354,14 @@ namespace PxeVice.Tests
             T.Check(u.NeedsQuestion, "it is asked when nobody answered");
             u.Count("reset");
             T.Equal(0, u.Counted("reset"), "nothing is counted while it is off");
+            // Looking at What is sent while it is off writes nothing.
+            string pid; bool ptoday;
+            u.Preview(DateTime.UtcNow, out pid, out ptoday);
+            T.Check(s.Get("UsageDay") == null && s.Get("UsageCounts") == null && s.Get("UsagePending") == null && s.Get("UsageId") == null, "the What is sent page writes nothing while usage data is off");
+            u.SetOn(true);
+            u.SetOn(false);
+            u.Preview(DateTime.UtcNow, out pid, out ptoday);
+            T.Check(s.Get("UsageDay") == null && s.Get("UsageCounts") == null && s.Get("UsageId") == null, "nor after it was turned off again");
             T.Check(!u.SendPending(DateTime.UtcNow) && posted.Count == 0, "nothing is sent while it is off");
             u.SetOn(true);
             T.Check(u.IsOn && !u.NeedsQuestion, "turned on");
@@ -413,6 +421,8 @@ namespace PxeVice.Tests
             T.Check(json.Contains("\"name\": \"DailyUsage\""), "the event is DailyUsage");
             foreach (string p in new string[] { "version", "day", "windowsBuild", "windowsVersion", "dotnetRelease", "theme", "uiLanguage", "installType", "layout", "account", "pxePoints", "sites" })
                 T.Check(json.Contains("\"" + p + "\":"), "property " + p + " is sent");
+            foreach (string said in new string[] { "language of Windows", ".NET release", "MSI", "install ID", "Windows build", "theme", "layout", "service account", "crash" })
+                T.Check(UsageText.What.Contains(said), "the text about what is sent names: " + said);
             T.Check(json.Contains("\"layout\": \"new\"") && json.Contains("\"account\": \"own\"") && json.Contains("\"pxePoints\": \"2-5\"") && json.Contains("\"sites\": \"1\""), "the PxeVice properties");
             T.Check(!json.Contains("\"exception\"") && !json.Contains("\"frames\""), "exception and frames are only on a Crash");
             T.Check(json.Contains("\"starts\": 1") && json.Contains("\"watch\": 1"), "the counts");

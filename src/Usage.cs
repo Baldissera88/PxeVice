@@ -448,6 +448,8 @@ namespace PxeVice
 
         void Roll()
         {
+            // Nothing is written while usage data is off, such as when the What is sent page only looks.
+            if (!IsOn) return;
             string today = Today();
             if (day == today) return;
             if (day != null && counts.Count > 0) AddPending(day, counts);
@@ -746,7 +748,7 @@ namespace PxeVice
     {
         public const string Title = "Help shape PxeVice";
         public const string Why = "PxeVice is made by one person. Anonymous usage data shows how many people use it, on which versions and Windows builds, and which features matter most, so new versions go where they help.";
-        public const string What = "Once a day PxeVice sends the version, the Windows build, the theme and layout, which features you used and how often, how many PXE points and saved sites there are as a range (such as 2-5), whether you use a service account, and the type of a crash. Never the name of a machine, user or server, never a MAC address, an SMBIOS GUID, a site code or a line of a log. Only from the PxeVice window on your PC.";
+        public const string What = "Once a day PxeVice sends the version, the Windows build and version, the language of Windows, the .NET release, whether PxeVice was installed with the MSI or is the exe, the theme and layout, which features you used and how often, how many PXE points and saved sites there are as a range (such as 2-5), whether you use a service account, and the type of a crash. A random install ID, made when you turn it on, links the days together. Never the name of a machine, user or server, never a MAC address, an SMBIOS GUID, a site code or a line of a log. Only from the PxeVice window on your PC.";
         public const string Off = "You can turn it off at any time in Settings > Data and privacy.";
         public const string Question = Why + " " + What + " " + Off;
         public const string Setting = "Helps decide what comes next in PxeVice: how many people use it, on which versions and Windows builds, and which features matter most. Nothing that identifies you, a machine or a site.";
