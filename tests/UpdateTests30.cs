@@ -436,6 +436,23 @@ namespace PxeVice.Tests
             Updater.InstallGate = delegate { return "Not during a task sequence."; };
             T.Equal("Not during a task sequence.", Updater.WhyNotInstall(r, true), "the device gate stops the install and says why");
             Updater.InstallGate = null;
+
+            // The demo neither asks GitHub nor installs; the command line is gated like the window.
+            Updater.UseGates(true, false);
+            T.Equal(Updater.NotInDemo, Updater.CheckBlocked, "the demo does not check");
+            T.Equal(Updater.NotInDemo, Updater.InstallBlocked, "the demo does not install");
+            fetched = 0;
+            UpdateInfo dm = Updater.Check();
+            T.Check(fetched == 0 && dm.Error == Updater.NotInDemo, "the demo never asks GitHub");
+            Updater.UseGates(true, true);
+            T.Check(Updater.CheckBlocked != Updater.NotInDemo && Updater.InstallBlocked != Updater.NotInDemo, "a screenshot run draws the update pages");
+            Updater.UseGates(false, false);
+            T.Check(Updater.CheckGate != null && Updater.InstallGate != null, "the command line has the device gates, like the window");
+            Updater.CheckGate = delegate { return "Not as SYSTEM."; };
+            fetched = 0;
+            T.Check(Updater.Check().Error == "Not as SYSTEM." && fetched == 0, "a gate that says no stops the command line check before GitHub is asked");
+            Updater.CheckGate = null;
+            Updater.InstallGate = null;
             Updater.Policy = delegate (string n) { return n == Updater.PolicyCheck; };
             T.Check(Updater.CheckBlocked.Contains(Updater.PolicyCheck) && Updater.InstallBlocked.Contains(Updater.PolicyCheck), "DisableUpdateCheck stops both");
             Updater.Policy = delegate (string n) { return n == Updater.PolicyInstall; };

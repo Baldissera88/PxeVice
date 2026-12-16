@@ -93,6 +93,7 @@ namespace PxeVice
 
         public MainForm(bool demoMode)
         {
+            Updater.UseGates(demoMode, Program.Start.Shot != null);
             demo = demoMode;
             Safe.Reporter = delegate (Exception ex) { ProblemLog.Add(DateTime.Now, ex.GetType().Name + ": " + ex.Message); Status("That did not work: " + ex.Message); };
             Safe.Status = delegate (string s) { Status(s); };

@@ -12,6 +12,38 @@ namespace PxeVice.Tests
             ReadsDevice();
             Layout();
             LayoutPolicyText();
+            Demo();
+        }
+
+        // A demo run reads the saved settings and writes none of its own.
+        static void Demo()
+        {
+            bool log = ActivityLog.Enabled;
+            string backups = ResetBackup.FolderOverride;
+            try
+            {
+                T.Check(!Prefs.Isolated, "the tests start with the registry");
+                DemoRun.Isolate();
+                T.Check(Prefs.Isolated && !ActivityLog.Enabled, "a demo run is isolated and writes no activity log");
+                T.Equal(DemoRun.BackupFolder, ResetBackup.FolderOverride, "and its reset files go to the temporary folder");
+                Prefs.Set("UsageData", "1");
+                Prefs.Set("UsageId", "abc");
+                T.Equal("1", Prefs.Get("UsageData", null), "what the demo writes can be read back");
+                T.Check(Prefs.GetBool("UsageData", false), "also as a bool");
+                Prefs.Set("UsageId", null);
+                T.Equal("none", Prefs.Get("UsageId", "none"), "a value removed in the demo is gone");
+                using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\PxeVice"))
+                    T.Check(k == null || k.GetValue("UsageData") == null, "nothing reached the registry");
+                Prefs.Reset();
+                T.Equal("none", Prefs.Get("UsageData", "none"), "Reset in the demo clears only what the demo wrote");
+            }
+            finally
+            {
+                Prefs.EndIsolation();
+                ActivityLog.Enabled = log;
+                ResetBackup.FolderOverride = backups;
+            }
+            T.Check(!Prefs.Isolated, "the registry is used again");
         }
 
         static Func<string, string, string> Fake(Dictionary<string, string> values)

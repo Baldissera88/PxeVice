@@ -170,6 +170,7 @@ namespace PxeVice
             foreach (string a in args ?? new string[0]) if (Cli.IsDemo(a)) demo = true;
             ShownPath.Self = Location;
             ShownPath.Pretend = demo || Start.Shot != null;
+            if (demo || Start.Shot != null) DemoRun.Isolate();
             bool cli = false;
             foreach (string a in args ?? new string[0]) if ((a.StartsWith("/") || a.StartsWith("-")) && !Cli.IsDemo(a)) cli = true;
             if (cli)

@@ -127,13 +127,10 @@ namespace PxeVice
         }
 
         // About 8 seconds after the window is shown, then every 6 hours while PxeVice is open. Called when the window was shown,
-        // and not for --demo or --shot.
+        // and not for --demo or --shot. The gates are set in the constructor, so Check for updates now is gated in the demo too.
         void StartUpdateCheck()
         {
             Updater.CleanUp(Program.Location);
-            bool shot = Program.Start.Shot != null;
-            Updater.CheckGate = delegate { return DeviceGate.ForThisDevice(shot, false); };
-            Updater.InstallGate = delegate { return DeviceGate.ForThisDevice(shot, false, true); };
             UpdateHost.Install = delegate (UpdateInfo r) { UiLater(delegate { InstallUpdate(r, true); }); };
             CheckInstalledVersion();
             updateTimer = new System.Windows.Forms.Timer();

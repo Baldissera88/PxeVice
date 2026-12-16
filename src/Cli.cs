@@ -285,6 +285,8 @@ namespace PxeVice
 
         static int CheckUpdate()
         {
+            // As in the window: not as SYSTEM, in Windows PE, during Windows setup or the Enrollment Status Page, or in a task sequence.
+            Updater.UseGates(false, false);
             UpdateInfo r = Updater.Check();
             if (r.Error != null)
             {

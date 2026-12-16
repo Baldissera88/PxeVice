@@ -124,8 +124,18 @@ namespace PxeVice
         // Writes a URL to a new file: url, path, progress (bytes so far, whole size or 0), cancelled. Replaced in the tests.
         public static Action<string, string, Action<long, long>, Func<bool>> Downloader = DownloadFile;
         // What the device says against a check or an install now (SYSTEM, Windows PE, setup, a task sequence, a screenshot run):
-        // null when nothing does. The window sets these; the command line and the tests leave them empty.
+        // null when nothing does. UseGates sets them for the window, the demo and the command line; the tests leave them empty.
         public static Func<string> CheckGate, InstallGate;
+
+        public const string NotInDemo = "Not in the demo.";
+
+        // Sets the gates for this run. Every way to ask GitHub or install goes through them: the window, the command line and the
+        // demo. The demo (without a screenshot) neither asks nor installs. A screenshot run draws the update pages and does nothing.
+        public static void UseGates(bool demo, bool screenshot)
+        {
+            CheckGate = delegate { return demo && !screenshot ? NotInDemo : DeviceGate.ForThisDevice(screenshot, false); };
+            InstallGate = delegate { return demo && !screenshot ? NotInDemo : DeviceGate.ForThisDevice(screenshot, false, true); };
+        }
 
         // The result of the last check in this run, or null.
         public static UpdateInfo Last;

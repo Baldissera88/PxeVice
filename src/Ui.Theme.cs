@@ -243,14 +243,49 @@ namespace PxeVice
             return n < min ? min : n > max ? max : n;
         }
 
+        // A demo or screenshot run reads the saved settings, but what it writes is kept in memory only and is gone when it ends,
+        // so it never changes the settings of the real PxeVice.
+        static Dictionary<string, string> overlay;
+        static bool wiped;
+        static readonly object overlayGate = new object();
+
+        public static bool Isolated
+        {
+            get { lock (overlayGate) return overlay != null; }
+        }
+
+        public static void Isolate()
+        {
+            lock (overlayGate) { if (overlay == null) overlay = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); }
+        }
+
+        // For the tests: writes go to the registry again.
+        public static void EndIsolation()
+        {
+            lock (overlayGate) { overlay = null; wiped = false; }
+        }
+
         // Removes every PxeVice setting of this user.
         public static void Reset()
         {
+            lock (overlayGate)
+            {
+                if (overlay != null) { overlay.Clear(); wiped = true; return; }
+            }
             try { Registry.CurrentUser.DeleteSubKeyTree(Key, false); } catch (Exception) { }
         }
 
         public static string Get(string name, string fallback)
         {
+            lock (overlayGate)
+            {
+                if (overlay != null)
+                {
+                    string kept;
+                    if (overlay.TryGetValue(name, out kept)) return kept ?? fallback;
+                    if (wiped) return fallback;
+                }
+            }
             try
             {
                 using (RegistryKey k = Registry.CurrentUser.OpenSubKey(Key))
@@ -270,6 +305,10 @@ namespace PxeVice
 
         public static void Set(string name, string value)
         {
+            lock (overlayGate)
+            {
+                if (overlay != null) { overlay[name] = value; return; }
+            }
             try
             {
                 using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Key))
