@@ -27,11 +27,11 @@ All versions of PxeVice, newest first.
 
 ## PxeVice 3.0.0
 
-15 December 2026.
+16 December 2026.
 
 | | |
 |---|---|
-| Product code | `{PRODUCT-CODE}` |
+| Product code | `{A81044A1-7B98-4E85-8CF8-D2BB983C3CD6}` |
 | Upgrade code | `{BAC16563-96B0-438B-879E-8C73285C0DDC}` (unchanged) |
 | Files | `PxeVice.msi`, `PxeVice.exe`, `SHA256SUMS.txt` |
 

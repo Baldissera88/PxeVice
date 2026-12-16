@@ -170,8 +170,8 @@ The MSI installs per machine, needs no restart and upgrades any earlier version 
 | Setting | Value |
 |---|---|
 | Install command | `msiexec /i PxeVice.msi /qn` |
-| Uninstall command | `msiexec /x {PRODUCT-CODE} /qn` |
-| Detection | MSI product code `{PRODUCT-CODE}` (version 3.0.0) |
+| Uninstall command | `msiexec /x {A81044A1-7B98-4E85-8CF8-D2BB983C3CD6} /qn` |
+| Detection | MSI product code `{A81044A1-7B98-4E85-8CF8-D2BB983C3CD6}` (version 3.0.0) |
 | Upgrade code | `{BAC16563-96B0-438B-879E-8C73285C0DDC}` (the same for every version) |
 | Install context | System |
 
