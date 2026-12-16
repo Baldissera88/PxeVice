@@ -260,6 +260,10 @@ namespace PxeVice.Tests
 
         static void Options()
         {
+            T.Check(WatchWindowRule.StopsWatch(true, false, true), "closing the window stops the Watch it turned on");
+            T.Check(!WatchWindowRule.StopsWatch(true, false, false), "closing the window keeps Watch that was on before, such as the follow-up of a reset");
+            T.Check(!WatchWindowRule.StopsWatch(true, true, true), "the tray keeps Watch on");
+            T.Check(!WatchWindowRule.StopsWatch(false, false, true), "Watch that is already off stays off");
             MemorySettingStore s = new MemorySettingStore();
             WatchOptions o = WatchOptions.Load(s);
             T.Check(o.Notify && !o.NotifyServed && !o.Sound && !o.Tray && o.Rows == 8, "Watch defaults");

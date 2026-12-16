@@ -47,6 +47,17 @@ namespace PxeVice
     }
 
     // A machine that was reset, and whose next PXE boot is awaited.
+    // What closing the Watch window does to Watch.
+    public static class WatchWindowRule
+    {
+        // Watch is turned off by closing the window only when the window turned it on, and the tray does not keep it. Watch that was
+        // on before, such as the follow-up of a reset, stays on.
+        public static bool StopsWatch(bool watching, bool trayOn, bool windowTurnedItOn)
+        {
+            return watching && !trayOn && windowTurnedItOn;
+        }
+    }
+
     public sealed class AwaitedMachine
     {
         public string Name, Mac, Guid;

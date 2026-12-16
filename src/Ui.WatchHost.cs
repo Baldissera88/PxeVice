@@ -14,6 +14,8 @@ namespace PxeVice
         readonly List<AwaitedMachine> awaitedAtRead = new List<AwaitedMachine>();
         System.Windows.Forms.Timer watchTick;
         bool watchPaused, watchWindowMode;
+        // Opening the Watch window turned Watch on: closing it turns it off again. Watch that was on before stays on.
+        bool watchWindowTurnedOn;
         int tallyBoots, tallyServed, tallyNot;
         DateTime tallySince = DateTime.Now;
         WatchOptions wopts = new WatchOptions();
@@ -81,6 +83,7 @@ namespace PxeVice
             {
                 watchTick.Stop();
                 watchWindowMode = false;
+                watchWindowTurnedOn = false;
                 if (watchForm != null && watchForm.Visible) watchForm.Hide();
                 DropTray();
             }
@@ -172,7 +175,11 @@ namespace PxeVice
         void ShowWatchWindow()
         {
             InitWatchHost();
-            if (!watching) SetWatch(true);
+            if (!watching)
+            {
+                SetWatch(true);
+                watchWindowTurnedOn = true;
+            }
             watchWindowMode = true;
             EnsureTray();
             if (watchForm == null || watchForm.IsDisposed)
@@ -194,11 +201,13 @@ namespace PxeVice
             if (watchForm != null) watchForm.Close();
         }
 
-        // The person closed the window: with the tray on PxeVice keeps watching, otherwise it stops.
+        // The person closed the window: PxeVice stops watching only when the window had turned Watch on, and the tray does not keep it.
         void WatchWindowClosed()
         {
             watchWindowMode = false;
-            if (watching && !WatchOpts().Tray) SetWatch(false);
+            bool turnedOn = watchWindowTurnedOn;
+            watchWindowTurnedOn = false;
+            if (WatchWindowRule.StopsWatch(watching, WatchOpts().Tray, turnedOn)) SetWatch(false);
             else EnsureTray();
         }
 
