@@ -59,4 +59,26 @@ namespace PxeVice
             return started != generation;
         }
     }
+
+    // What happens to the saved site in use when the site fields were changed in Settings.
+    public static class SiteEdit
+    {
+        public enum Outcome
+        {
+            // The site fields were not changed, or the site in use has no saved copy.
+            Nothing,
+            // A change typed in the fields goes into the saved copy of the site in use too, so that it stays what the name says.
+            SaveCopy,
+            // An import or a reset: the fields no longer are what the saved site holds. The saved site is left as it was, and the
+            // window shows the server, not its name.
+            Detach
+        }
+
+        public static Outcome After(bool siteChanged, bool imported, string name, bool savedCopyExists)
+        {
+            if (!siteChanged) return Outcome.Nothing;
+            if (imported) return string.IsNullOrEmpty(name) ? Outcome.Nothing : Outcome.Detach;
+            return !string.IsNullOrEmpty(name) && savedCopyExists ? Outcome.SaveCopy : Outcome.Nothing;
+        }
+    }
 }

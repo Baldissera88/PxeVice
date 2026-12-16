@@ -14,6 +14,8 @@ namespace PxeVice
         // A setting was changed here, by hand, by Reset or by an import: its id. The main window uses what applies at once.
         public event Action<string> SettingChanged;
         public bool SiteChanged;
+        // The site fields came from an import or a Reset, not from typing: the saved site in use is not changed by them.
+        public bool SiteReplaced;
         public bool UseAccountNow;
         // Off for screenshots, so the subject shown is not saved.
         public static bool RememberPage = true;
@@ -471,7 +473,7 @@ namespace PxeVice
                 if (d.Id == "theme") themeChanged = true;
                 else if (d.Id == "layout") layout = true;
                 else if (d.Id == "sidebar") sidebar = true;
-                if (d.Page == SettingsCatalog.Site) SiteChanged = true;
+                if (d.Page == SettingsCatalog.Site) { SiteChanged = true; SiteReplaced = true; }
             }
             List<Control> old = new List<Control>();
             foreach (string page in pages)
@@ -799,8 +801,16 @@ namespace PxeVice
             SettingsImport plan = SettingsTransfer.Plan(text, store);
             if (plan.Error != null || plan.Changes.Count == 0) { Safe.Say(SettingsTransfer.Describe(plan)); return; }
             string note = "";
-            foreach (SettingChange c in plan.Changes) if (c.ChangesSite) { note = "Some of these change the site PxeVice connects to."; break; }
-            if (MessageBox.Show(this, "Import these settings?\r\n\r\n" + SettingsTransfer.Describe(plan) + (note.Length > 0 ? "\r\n\r\n" + note : ""), "Import settings", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            bool risky = false;
+            foreach (SettingChange c in plan.Changes)
+            {
+                if (c.ChangesSite) { note = "Some of these change the site PxeVice connects to."; risky = true; }
+                if (c.TurnsOnInstall || c.StartsProgram) risky = true;
+            }
+            string saved = Prefs.Get("SiteName", null);
+            if (note.Length > 0 && !string.IsNullOrEmpty(saved)) note += " The saved site " + saved + " is not changed. PxeVice shows the server, not the name, after this.";
+            // Enter must not be enough to take in a file that can point PxeVice at another site.
+            if (MessageBox.Show(this, "Import these settings?\r\n\r\n" + SettingsTransfer.Describe(plan) + (note.Length > 0 ? "\r\n\r\n" + note : ""), "Import settings", MessageBoxButtons.OKCancel, MessageBoxIcon.Question, risky ? MessageBoxDefaultButton.Button2 : MessageBoxDefaultButton.Button1) != DialogResult.OK) return;
             SettingsTransfer.Apply(plan, store);
             UsageCounter.Add("settings_import");
             Changed(SettingsTransfer.Touched(plan), delegate { ShowPage(SettingsCatalog.Data, "settingstransfer"); });

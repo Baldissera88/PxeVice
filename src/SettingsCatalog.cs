@@ -296,6 +296,13 @@ namespace PxeVice
             return null;
         }
 
+        // True for a setting that needs the site read again when Settings closes: the site and the account, the range of PXE boots.
+        public static bool NeedsRead(string id)
+        {
+            SettingDef d = Find(id);
+            return d != null && d.Apply == SettingApply.WhenClosed;
+        }
+
         public static SettingDef Find(string id)
         {
             foreach (SettingDef d in All) if (d.Id == id) return d;

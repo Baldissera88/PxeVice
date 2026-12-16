@@ -254,6 +254,31 @@ namespace PxeVice.Tests
             SettingsImport lv = SettingsTransfer.Plan(Doc("LogVicePath", @"C:\Program Files\LogVice\LogVice.exe"), Store());
             T.Check(lv.Changes.Count == 1 && lv.Changes[0].StartsProgram, "a LogVice path says it starts a program");
             T.Check(SettingsTransfer.Describe(lv).Contains("starts this program"), "and Describe says so");
+            // What changes what PxeVice does is flagged: the install of updates, and finding the PXE points from the site.
+            SettingsImport ui = SettingsTransfer.Plan(Doc("UpdateInstall", "1"), Store());
+            T.Check(ui.Changes.Count == 1 && ui.Changes[0].TurnsOnInstall, "UpdateInstall=1 is flagged");
+            T.Check(SettingsTransfer.Describe(ui).Contains("may then install updates"), "and Describe says so");
+            MemorySettingStore on = Store();
+            on.Set("UpdateInstall", "1");
+            SettingsImport off = SettingsTransfer.Plan(Doc("UpdateInstall", "0"), on);
+            T.Check(off.Changes.Count == 1 && !off.Changes[0].TurnsOnInstall && !SettingsTransfer.Describe(off).Contains("install updates"), "turning it off is not flagged");
+            SettingsImport fp = SettingsTransfer.Plan(Doc("FindPxeServers", "0"), Store());
+            T.Check(fp.Changes.Count == 1 && fp.Changes[0].ChangesSite, "FindPxeServers is flagged as a site field");
+            T.Check(SettingsTransfer.DecidesSite("FindPxeServers") && SettingsTransfer.DecidesSite("PxeServers") && !SettingsTransfer.DecidesSite("Theme"), "which keys decide the site");
+            int keyCount = SettingsTransfer.Keys().Count;
+            T.Equal(keyCount, new HashSet<string>(SettingsTransfer.Keys()).Count, "no key is listed twice");
+
+            // Settings that are used when Settings closes make the site be read; the others do not.
+            T.Check(SettingsCatalog.NeedsRead("siteserver") && SettingsCatalog.NeedsRead("requesthours") && SettingsCatalog.NeedsRead("findpxe"), "site fields and the range need a read");
+            T.Check(!SettingsCatalog.NeedsRead("theme") && !SettingsCatalog.NeedsRead("layout") && !SettingsCatalog.NeedsRead("watchseconds") && !SettingsCatalog.NeedsRead("nonsense") && !SettingsCatalog.NeedsRead(null), "the theme, the layout and the rest do not");
+
+            // The saved site in use: typed changes go into it, an import or a Reset leaves it alone.
+            T.Equal(SiteEdit.Outcome.Nothing, SiteEdit.After(false, false, "LAB", true), "no change, nothing");
+            T.Equal(SiteEdit.Outcome.SaveCopy, SiteEdit.After(true, false, "LAB", true), "typed: the saved copy follows");
+            T.Equal(SiteEdit.Outcome.Nothing, SiteEdit.After(true, false, "LAB", false), "typed, but the name has no saved copy");
+            T.Equal(SiteEdit.Outcome.Nothing, SiteEdit.After(true, false, null, false), "typed, with no name");
+            T.Equal(SiteEdit.Outcome.Detach, SiteEdit.After(true, true, "LAB", true), "imported: the name is cleared, the saved site is not written");
+            T.Equal(SiteEdit.Outcome.Nothing, SiteEdit.After(true, true, null, false), "imported, with no name, nothing to detach");
             T.Check(!Accepts("Theme", new string('a', 5000)), "a value over 4096 characters is skipped");
             T.Check(!Accepts("Theme", "Dark\u0001"), "a control character is skipped");
             MemorySettingStore saved = Store();

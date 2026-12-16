@@ -2170,7 +2170,7 @@ namespace PxeVice
         }
 
         // The window of Settings, with the layout it was opened in. The layout the user picks in it is used when it closes.
-        void OpenSettingsDialog(string page, string setting)
+        void OpenSettingsDialog(string page, string setting, string then = null)
         {
             UsageCounter.Add("settings");
             string layoutBefore = Prefs.Get(LayoutChoice.PrefKey, null);
@@ -2180,6 +2180,16 @@ namespace PxeVice
                 d.LayoutNow = newLayout ? LayoutChoice.New : LayoutChoice.Classic;
                 WireSettings(d);
                 WireLayout(d, false);
+                if (!string.IsNullOrEmpty(then))
+                    d.Shown += delegate
+                    {
+                        BeginInvoke((MethodInvoker)delegate
+                        {
+                            if (then == "export") d.ExportNow();
+                            else if (then == "import") d.ImportNow();
+                            else if (then == "changed") d.ShowChangedList();
+                        });
+                    };
                 d.ShowDialog(this);
                 AfterSettings(d);
             }

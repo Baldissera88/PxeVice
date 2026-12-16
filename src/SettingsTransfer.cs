@@ -167,6 +167,8 @@ namespace PxeVice
         public bool StartsProgram;
         // A site field: the change decides which site PxeVice connects to.
         public bool ChangesSite;
+        // UpdateInstall turned on: PxeVice may then install updates.
+        public bool TurnsOnInstall;
         // The policy that fixes the setting, when there is one.
     }
 
@@ -198,6 +200,12 @@ namespace PxeVice
         public static bool IsSiteKey(string key)
         {
             return Array.IndexOf(SiteKeys, key) >= 0;
+        }
+
+        // The fields that decide which site and which PXE points PxeVice reads: the site keys, and whether the points are found from the site.
+        public static bool DecidesSite(string key)
+        {
+            return IsSiteKey(key) || key == "FindPxeServers";
         }
 
         public static List<string> Keys()
@@ -403,7 +411,8 @@ namespace PxeVice
                 c.From = from;
                 c.To = to;
                 c.StartsProgram = key == LogViceKey && !string.IsNullOrEmpty(to);
-                c.ChangesSite = IsSiteKey(key);
+                c.ChangesSite = DecidesSite(key);
+                c.TurnsOnInstall = key == "UpdateInstall" && to == "1";
                 r.Changes.Add(c);
             }
             return r;
@@ -446,6 +455,7 @@ namespace PxeVice
                 b.Append(": ").Append(SettingValues.Text(c.Key, c.From, fallback)).Append(" → ").Append(SettingValues.Text(c.Key, c.To, fallback));
                 if (c.StartsProgram) b.Append(". PxeVice starts this program when you open LogVice");
                 if (c.ChangesSite) b.Append(". This changes the site PxeVice connects to");
+                if (c.TurnsOnInstall) b.Append(". PxeVice may then install updates");
                 b.Append("\r\n");
             }
             if (plan.Skipped.Count > 0)

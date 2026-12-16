@@ -37,9 +37,15 @@ namespace PxeVice
             base.Activate(ctx, state);
             Safe.Run(delegate
             {
-                EndDialog();
                 string page = PlaceState.Get(state, "page");
                 string one = PlaceState.Get(state, "setting");
+                // Already open: only the subject or the setting changes, and Settings is neither closed nor made again.
+                if (dialog != null)
+                {
+                    Reuse(page, one, PlaceState.Get(state, "then"));
+                    return;
+                }
+                EndDialog();
                 activating = true;
                 try
                 {
@@ -61,19 +67,37 @@ namespace PxeVice
                     if (one != null && page != null) d.ShowPage(page, one);
                     dialog = d;
                     setting = one;
-                    string then = PlaceState.Get(state, "then");
-                    if (!string.IsNullOrEmpty(then))
-                        view.BeginInvoke((MethodInvoker)delegate
-                        {
-                            if (dialog != d) return;
-                            if (then == "export") d.ExportNow();
-                            else if (then == "import") d.ImportNow();
-                            else if (then == "changed") d.ShowChangedList();
-                        });
+                    RunThen(d, PlaceState.Get(state, "then"));
                     lastState = PlaceState.Make("page", d.CurrentPage, "setting", one);
                 }
                 finally { activating = false; }
             });
+        }
+
+        void RunThen(SettingsDialog d, string then)
+        {
+            if (string.IsNullOrEmpty(then)) return;
+            view.BeginInvoke((MethodInvoker)delegate
+            {
+                if (dialog != d) return;
+                if (then == "export") d.ExportNow();
+                else if (then == "import") d.ImportNow();
+                else if (then == "changed") d.ShowChangedList();
+            });
+        }
+
+        void Reuse(string page, string one, string then)
+        {
+            SettingsDialog d = dialog;
+            activating = true;
+            try
+            {
+                if (page != null) d.ShowPage(page, one);
+                setting = one;
+                lastState = PlaceState.Make("page", d.CurrentPage, "setting", one);
+            }
+            finally { activating = false; }
+            RunThen(d, then);
         }
 
         public override void Deactivate()
