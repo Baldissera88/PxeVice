@@ -90,7 +90,7 @@ namespace PxeVice
     // The home page: what the last day looked like, what needs a look, and where to go next.
     public sealed class OverviewView : ColumnView
     {
-        readonly FlatButton bLayout = new FlatButton("Try the new UI", null);
+        readonly FlatButton bLayout = new FlatButton("New layout", null);
 
         public OverviewView()
         {
@@ -104,7 +104,7 @@ namespace PxeVice
         // The button at the top right that switches the layout was pressed.
         public event EventHandler LayoutClicked;
 
-        // The text of that button ("Try the new UI" or "Classic layout"), and whether it shows at all.
+        // The text of that button ("New layout" or "Classic layout"), and whether it shows at all.
         public void SetLayoutButton(string text, bool visible)
         {
             bLayout.Text = text;
@@ -162,7 +162,7 @@ namespace PxeVice
                         Add(r);
                     }
                     if (o.Attention.Count > 6)
-                        Add(new SettingRow(Glyphs2.Folder, "All " + o.Attention.Count + " machines", "The other " + (o.Attention.Count - 6) + " are on the Machines tab.", new ButtonStrip(Small("Show all", delegate { showFilter(null); }))));
+                        Add(new SettingRow(Glyphs2.Folder, "All " + o.Attention.Count + " machines", "The other " + (o.Attention.Count - 6) + " are on " + Wording.Place("Machines") + ".", new ButtonStrip(Small("Show all", delegate { showFilter(null); }))));
                 }
 
                 if (o.Reasons.Count > 0)
@@ -190,7 +190,7 @@ namespace PxeVice
 
             Add(new SectionTitle("Start here"));
             Add(new SettingRow(Glyphs3.Network, "PXE health of the site", "Points, services, unknown computer support, the deployment to All Unknown Computers and the boot image. A single machine cannot boot while one of them is wrong.", new ButtonStrip(Small("Check", health))));
-            Add(new SettingRow(Glyphs2.Help, "Why does a machine not PXE boot?", "Select it on the Machines tab. PxeVice says in plain words what decides it, and what to do.", new ButtonStrip(Small("Help", help))));
+            Add(new SettingRow(Glyphs2.Help, "Why does a machine not PXE boot?", "Select it on " + Wording.Place("Machines") + ". PxeVice says in plain words what decides it, and what to do.", new ButtonStrip(Small("Help", help))));
             Relayout();
         }
     }

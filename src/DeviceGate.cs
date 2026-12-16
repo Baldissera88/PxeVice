@@ -114,12 +114,17 @@ namespace PxeVice
                 string sub = i < 0 ? "" : path.Substring(i + 1);
                 RegistryHive h = string.Equals(hive, "HKCU", StringComparison.OrdinalIgnoreCase) ? RegistryHive.CurrentUser : RegistryHive.LocalMachine;
                 using (RegistryKey b = RegistryKey.OpenBaseKey(h, RegistryView.Registry64))
-                using (RegistryKey k = sub.Length == 0 ? b : b.OpenSubKey(sub))
                 {
-                    if (k == null) return null;
-                    if (string.IsNullOrEmpty(name)) return "";
-                    object v = k.GetValue(name);
-                    return v == null ? null : Convert.ToString(v, CultureInfo.InvariantCulture);
+                    // The base key is disposed once, by its own using: the sub key only when it is a different key.
+                    RegistryKey k = sub.Length == 0 ? b : b.OpenSubKey(sub);
+                    try
+                    {
+                        if (k == null) return null;
+                        if (string.IsNullOrEmpty(name)) return "";
+                        object v = k.GetValue(name);
+                        return v == null ? null : Convert.ToString(v, CultureInfo.InvariantCulture);
+                    }
+                    finally { if (k != null && !ReferenceEquals(k, b)) k.Dispose(); }
                 }
             }
             catch (Exception) { return null; }

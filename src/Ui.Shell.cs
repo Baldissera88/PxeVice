@@ -673,7 +673,7 @@ namespace PxeVice
             SiteDrop.MinWidth = Dpi.S(110);
             SiteDrop.AccessibleName = "Site";
             SiteDrop.Fit();
-            if (Fonts.Icons == null) { Back.Text = "‹"; Forward.Text = "›"; Commands.Text = "Ctrl+K"; }
+            if (Fonts.Icons == null) { Back.Text = "‹"; Forward.Text = "›"; Commands.Text = "Commands"; }
             foreach (FlatButton b in new FlatButton[] { Back, Forward, Commands }) { b.Compact = true; b.AutoWidth(); }
             Back.AccessibleName = "Back";
             Forward.AccessibleName = "Forward";
@@ -762,7 +762,7 @@ namespace PxeVice
         }
 
         // Left: Back, Forward, the site. Right: the range and the buttons. The search takes what is left, and when it
-        // would be too small the least needed things go: Commands, Export, Theme, the range, the site.
+        // would be too small the least needed things go: Commands, Theme, the range, the site, Export.
         void Place()
         {
             if (placing || Search == null || Range == null || Width <= 0) return;
@@ -773,11 +773,12 @@ namespace PxeVice
                 bool tight = mode == TopBarFit.Tight;
                 // What can go, the first to go first.
                 List<Control> order = new List<Control>();
+                // Export is an action, so it stays longer than the theme, which is in the command palette and on Ctrl+K as well.
                 order.Add(Commands);
-                foreach (FlatButton b in buttons) if (b.Tag != null && "export".Equals(b.Tag)) order.Add(b);
                 foreach (FlatButton b in buttons) if (b.Tag != null && "theme".Equals(b.Tag)) order.Add(b);
                 order.Add(Range);
                 order.Add(SiteDrop);
+                foreach (FlatButton b in buttons) if (b.Tag != null && "export".Equals(b.Tag)) order.Add(b);
                 List<Control> hidden = new List<Control>();
                 if (tight) hidden.AddRange(order);
                 int minSearch = Dpi.S(mode == TopBarFit.Full ? 160 : 120), maxSearch = Dpi.S(420);

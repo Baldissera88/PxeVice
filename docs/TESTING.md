@@ -144,7 +144,7 @@ The logic is covered by `./tests/run.sh`. These are the checks that need real Wi
 
 ### The new layout
 
-- [ ] **Try the new UI** on the Overview opens the new layout, **Classic layout** goes back, and nothing is read again (the status bar shows no new read). The same from the Help menu, Settings > Appearance and the command palette. The choice is kept the next time PxeVice opens
+- [ ] **New layout** on the Overview opens the new layout, **Classic layout** goes back, and nothing is read again (the status bar shows no new read). The same from the Help menu, Settings > Appearance and the command palette. The choice is kept the next time PxeVice opens
 - [ ] The Machines, PXE boots, PXE flags and Activity pages keep their selection and scroll position when you move away and back. The grids and the search box are not lost when you switch layouts several times
 - [ ] Ctrl+1 to Ctrl+6, Alt+Home, Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn and Ctrl+PgUp go to the right pages. Ctrl+B folds the sidebar. Alt+Left, Alt+Right and the mouse's back and forward buttons restore the selected machine, the filter and the search of the page
 - [ ] A window narrower than 1000 pixels folds the sidebar by itself. At 900 and 700 pixels the top bar drops its labels and then the range, and nothing overlaps (also at 125 % and 150 %). The icons of the compact top bar show with the real icon font
@@ -223,7 +223,7 @@ The logic is covered by `./tests/run.sh`. These are the checks that need real Wi
 
 ### Look and files
 
-- [ ] The classic layout looks as in 2.0.0 apart from the **Try the new UI** button and Settings > Appearance: compare `--shot` pictures of both with the pictures of 2.0.0
+- [ ] The classic layout looks as in 2.0.0 apart from the **New layout** button and Settings > Appearance: compare `--shot` pictures of both with the pictures of 2.0.0
 - [ ] Re-parenting the grids between layouts, the backdrop of the palette, the Export menu, and DPI 125 % and 150 % in both layouts
 - [ ] `PxeVice.exe` builds with `csc` and `-warnaserror` (`build.ps1`, with the reference to `Accessibility.dll`) and with Mono (`./build.sh`)
 - [ ] `release-check.sh` passes, and the release has `PxeVice.exe`, `PxeVice.msi` and `SHA256SUMS.txt`. `gh attestation verify .\PxeVice.msi -R Baldissera88/PxeVice` says the build is from the repository

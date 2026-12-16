@@ -70,7 +70,8 @@ namespace PxeVice
             new string[] { "--layout new|classic", "Open the window with that layout for this run" },
             new string[] { "--fold", "With the new layout: start with the sidebar folded" },
             new string[] { "--watch", "Open the window with the Watch window" },
-            new string[] { "--shot <file>", "Save a picture of the window and close. With --page <name> (overview, machines, boots, flags, activity, health, settings, palette, update, updatenotes, whatsnew, watch, usage, usage-ask, shortcuts, commandline, about), --size <W>x<H>, --select <machine>, --tab <n> and --offline" },
+            new string[] { "--theme <name>", "Use that theme for this run only (system, light, dark, vice, terminal, amber, synthwave)" },
+            new string[] { "--shot <file>", "Save a picture of the window and close. With --page <name>, --size <W>x<H>, --select <machine> and --offline. In the classic layout --tab <n> (0 to 4) picks the tab. --page overview, machines, boots, flags and activity need --layout new. Other pages: health, settings, palette, update, updatenotes, whatsnew, watch, usage, usage-ask, shortcuts, commandline, about" },
         };
 
         public static void Usage()

@@ -29,6 +29,7 @@ namespace PxeVice.Tests
             Updater.CheckGate = null;
             Updater.InstallGate = null;
             Urls();
+            Digests();
             Parsing();
             Schedule();
             Steps();
@@ -42,6 +43,21 @@ namespace PxeVice.Tests
             Notes();
             Updater.CheckGate = null;
             Updater.InstallGate = null;
+        }
+
+        static void Digests()
+        {
+            string A = new string('a', 64), B = new string('b', 64);
+            string other = "{\"digest\":\"sha256:" + A + "\",\"browser_download_url\":\"https://github.com/Baldissera88/PxeVice/releases/download/v9.1.0/notes.zip\"}";
+            string msiNone = "{\"name\":\"PxeVice.msi\",\"browser_download_url\":\"" + Tag + "PxeVice.msi\"}";
+            string exeB = "{\"digest\":\"sha256:" + B + "\",\"browser_download_url\":\"" + Tag + "PxeVice.exe\"}";
+            UpdateInfo r = new UpdateInfo();
+            Updater.Parse(Release("v9.1.0", "", other + "," + msiNone + "," + exeB), "9.0.0", r);
+            T.Equal(null, r.MsiDigest, "an asset with no digest does not take the digest of the asset before it");
+            T.Equal(B, r.ExeDigest, "an asset takes its own digest");
+            r = new UpdateInfo();
+            Updater.Parse(Release("v9.1.0", "", exeB + "," + msiNone), "9.0.0", r);
+            T.Check(r.MsiDigest == null && r.ExeDigest == B, "the order does not matter");
         }
 
         static void Urls()
@@ -248,7 +264,8 @@ namespace PxeVice.Tests
                 try { Updater.OpenChecked(f, new string('0', 64)); }
                 catch (InvalidOperationException ex) { threw = ex.Message.Contains("changed"); }
                 T.Check(threw, "another hash: not opened, and it says the file changed");
-                T.Check(CanWrite(f), "a refused file is not left open");
+                T.Check(!File.Exists(f), "a file that does not match is deleted");
+                File.WriteAllText(f, "hello");
                 threw = false;
                 try { Updater.OpenChecked(f, null); }
                 catch (InvalidOperationException) { threw = true; }
@@ -257,11 +274,13 @@ namespace PxeVice.Tests
                 try { Updater.OpenChecked(f, "xyz"); }
                 catch (InvalidOperationException) { threw = true; }
                 T.Check(threw, "a bad hash: not opened");
+                T.Check(File.Exists(f), "a file that was not checked, for want of a hash, is left alone");
                 File.WriteAllText(f, "changed");
                 threw = false;
                 try { Updater.OpenChecked(f, hash); }
                 catch (InvalidOperationException) { threw = true; }
                 T.Check(threw, "a file changed after the check is refused");
+                T.Check(!File.Exists(f), "and deleted");
             }
             finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
         }
@@ -445,7 +464,7 @@ namespace PxeVice.Tests
             UpdateInfo dm = Updater.Check();
             T.Check(fetched == 0 && dm.Error == Updater.NotInDemo, "the demo never asks GitHub");
             Updater.UseGates(true, true);
-            T.Check(Updater.CheckBlocked != Updater.NotInDemo && Updater.InstallBlocked != Updater.NotInDemo, "a screenshot run draws the update pages");
+            T.Check(Updater.CheckGate == null && Updater.InstallGate == null, "a screenshot run draws the update pages as on a normal PC");
             Updater.UseGates(false, false);
             T.Check(Updater.CheckGate != null && Updater.InstallGate != null, "the command line has the device gates, like the window");
             Updater.CheckGate = delegate { return "Not as SYSTEM."; };

@@ -72,7 +72,7 @@ One line per problem: what you see, the usual cause, and the fix. The link at th
 | What you see | Usual cause | Fix |
 |---|---|---|
 | A setting is faded and says "Locked: your organization has set it to ... with the policy ..." | A policy fixes it | Ask the administrator, or change the policy. [Deploy](../README.md#deploy-with-intune-or-configmgr) |
-| There is no **Try the new UI** button, and Appearance does not change the layout | The policy `Layout` fixes it, and `--layout` is ignored | Change or remove the policy |
+| There is no **New layout** button, and Appearance does not change the layout | The policy `Layout` fixes it, and `--layout` is ignored | Change or remove the policy |
 | PxeVice opens in the new layout on one PC and in the classic one on another | The layout is a setting of each Windows user | Settings > Appearance > Layout, or set the policy `Layout`. `--layout classic` is for one run |
 | The sidebar is folded to icons | The window is narrower than 1000 pixels, or you folded it | Ctrl+B, or make the window wider |
 | An import of a settings file says it skipped a setting | The setting is locked by a policy, or is not one that a file may hold (the service account, passwords, saved sites and usage data never are) | Read the list in the import. Set those by hand |

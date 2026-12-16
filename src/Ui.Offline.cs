@@ -90,7 +90,7 @@ namespace PxeVice
         OfflineBar offlineBar;
         NetworkWatch networkWatch;
         static readonly RetryGate NetworkGate = new RetryGate(TimeSpan.FromSeconds(10));
-        // --offline in a demo or a screenshot: the bar is shown as if the connection was lost after a read at 10:42.
+        // --offline in a demo or a screenshot: the bar is shown as if the connection was lost a minute after the read, which is the time the header shows.
         bool shotOffline;
 
         void EnsureOfflineBar()
@@ -116,7 +116,10 @@ namespace PxeVice
         {
             DateTime now = DateTime.UtcNow;
             string line = offlineModel.Line(now, TimeZoneInfo.Local);
+            bool was = Offline;
             Offline = offlineModel.SiteOffline;
+            // The text of the machine that is shown says whether Reset is on.
+            if (was != Offline && data != null) ShowMachine(machines.SelectedItems);
             // With nothing read yet the 2.0 banner tells what failed, so the bar waits for the first data.
             bool show = line != null && data != null;
             if (!show)
@@ -184,7 +187,7 @@ namespace PxeVice
             if (o.Offline && (demo || o.Shot != null))
             {
                 shotOffline = true;
-                DateTime t = DateTime.Today.AddHours(10).AddMinutes(42).ToUniversalTime();
+                DateTime t = DateTime.UtcNow;
                 offlineModel.SiteRead(null, t);
                 offlineModel.SiteRead(new System.Net.Sockets.SocketException(), t.AddMinutes(1));
                 // The bar waits for data: the demo has it a moment after the window opens.

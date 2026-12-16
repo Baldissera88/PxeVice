@@ -97,7 +97,7 @@ xvfb-run -a -s "-screen 0 1600x1000x24" mono /tmp/pvs/PxeVice.exe --demo --offli
 
 `--page` is one of `overview`, `machines`, `boots`, `flags`, `activity`, `health`, `settings`, `palette`, `update`, `updatenotes`, `whatsnew`, `watch`, `usage`, `usage-ask`, `shortcuts`, `commandline`, `about`, `reset`, `help`, `help-problem`, `help-feature` or `help-author`. `--select` is a machine, a settings subject or an update step (`closing`, `downloading`, `checking`, `installing`, `starting`, `failed`, `failed-exe`). `--theme` is `vice`, `light`, `dark`, `terminal`, `amber`, `synthwave` or `system`. A run with `--shot` saves nothing to the registry, sends nothing and makes no update check, and shows every local path as a made-up Windows path (`src/ShownPath.cs`).
 
-Look at every picture before you keep it. The classic pictures must match 2.0.0 apart from the **Try the new UI** button on the Overview and the Appearance subject in Settings. Remove pictures that no page links to, and check the rest with `release-check.sh`: a picture with a Linux path in its text must be taken again.
+Look at every picture before you keep it. The classic pictures must match 2.0.0 apart from the **New layout** button on the Overview and the Appearance subject in Settings. Remove pictures that no page links to, and check the rest with `release-check.sh`: a picture with a Linux path in its text must be taken again.
 
 ## Before a release: checklist
 

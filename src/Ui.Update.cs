@@ -27,18 +27,19 @@ namespace PxeVice
             bClose.Width = Math.Max(bClose.Width, Dpi.S(96));
             bClose.Primary = false;
             bClose.ApplyTheme(t);
-            // Docked from the right, and the control added last is docked first: Not now, then Release page, then Install.
+            // Docked from the right, and the control added last is docked first: Install is at the right edge, as the main button
+            // of the other windows is, then Release page, then Not now.
             FlatButton bPage = FooterButton("Release page", false, DialogResult.No);
             FlatButton bInstall = why == null ? FooterButton("Install", true, DialogResult.Yes) : null;
             footer.Controls.Remove(bClose);
+            footer.Controls.Add(bClose);
+            footer.Controls.Add(Gap());
+            footer.Controls.Add(bPage);
             if (bInstall != null)
             {
-                footer.Controls.Add(bInstall);
                 footer.Controls.Add(Gap());
+                footer.Controls.Add(bInstall);
             }
-            footer.Controls.Add(bPage);
-            footer.Controls.Add(Gap());
-            footer.Controls.Add(bClose);
         }
 
         // What Install does, in one short line.

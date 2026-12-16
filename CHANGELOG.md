@@ -43,8 +43,8 @@ PxeVice 3.0.0 has an optional new layout with a sidebar and a command palette, o
 - **Health is a page** in the new layout. The classic layout opens it from the Help menu, as before.
 - **Settings is a page** in the new layout. A change applies at once.
 - **Keys of the new layout.** Ctrl+1 to Ctrl+6 go to the six pages, Alt+Home goes to the Overview, Ctrl+B folds the sidebar to icons, and Ctrl+Tab goes through the pages. The sidebar folds by itself when the window is narrower than 1000 pixels. Back and Forward remember the selected machine, the filter and the search of the page.
-- **How to switch.** Select **Try the new UI** on the Overview, or **Try the new layout** in the Help menu, or **Settings > Appearance > Layout**, or use the command palette. **Classic layout** in the same places switches back. `--layout new` or `--layout classic` chooses the layout for one run, and `--fold` starts with the sidebar folded.
-- **The classic layout stays the default and is unchanged**, apart from the Try the new UI button on the Overview and the new subject Appearance in Settings.
+- **How to switch.** Select **New layout** on the Overview or in the Help menu, or **Settings > Appearance > Layout**, or use the command palette. **Classic layout** in the same places switches back. `--layout new` or `--layout classic` chooses the layout for one run, and `--fold` starts with the sidebar folded.
+- **The classic layout stays the default and is unchanged**, apart from the New layout button on the Overview and the new subject Appearance in Settings.
 - **Policy.** The new policy **Layout of the PxeVice window** (`Layout`, Classic or New) fixes the layout for everyone, shows no switch and ignores `--layout`.
 
 ### Command palette

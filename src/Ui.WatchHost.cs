@@ -222,7 +222,7 @@ namespace PxeVice
 
         void RefreshWatchWindow()
         {
-            string tip = "PxeVice watch: " + tallyNot + " not serviced, " + tallyServed + " served" + (watchPaused ? " (paused)" : "");
+            string tip = "PxeVice Watch window: " + tallyNot + " not serviced, " + tallyServed + " served" + (watchPaused ? " (paused)" : "");
             if (watchTray != null) watchTray.SetText(tip);
             if (watchForm == null || watchForm.IsDisposed || !watchForm.Visible) return;
             WatchView v = watchForm.View;

@@ -278,7 +278,7 @@ namespace PxeVice
         readonly string json;
         readonly FlatButton copyButton;
 
-        public UsageForm(Theme t, UsageData data, string sampleId) : base("What usage data holds", t)
+        public UsageForm(Theme t, UsageData data, string sampleId) : base("What is sent", t)
         {
             Size = new Size(Dpi.S(1000), Dpi.S(760));
             string id;

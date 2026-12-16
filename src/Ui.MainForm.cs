@@ -379,7 +379,7 @@ namespace PxeVice
                 // The machine behind the boot is selected on the Machines tab, and the reset opens for it.
                 if (requests.Current == null) return;
                 Machine m = MachineOf(requests.Current);
-                if (m == null) { Status("The machine is not on the Machines tab. Its last boot may be older than the time set in Settings."); return; }
+                if (m == null) { Status("The machine is not on " + Wording.Place("Machines") + ". Its last boot may be older than the time set in Settings."); return; }
                 ShowMachineOf(requests.Current);
                 SelectTab(TabMachines);
                 ResetSelected();
@@ -1131,7 +1131,7 @@ namespace PxeVice
                         bannerError = false;
                         Banner(null, false, null);
                         OfferElevation(done);
-                        Status(ok ? "The PXE service was restarted on " + server + ". Boot the machine again." : "The PXE service could not be restarted on " + server + ". See the Activity tab.");
+                        Status(ok ? "The PXE service was restarted on " + server + ". Boot the machine again." : "The PXE service could not be restarted on " + server + ". See " + Wording.Place("Activity") + ".");
                         WaitBanner();
                     });
                 }
@@ -1323,7 +1323,7 @@ namespace PxeVice
                 Reveal(m);
                 return;
             }
-            Status(r.Served ? "This boot was served, so the machine is not on the Machines tab." : "The machine is not on the Machines tab. Its last boot may be older than the time set in Settings.");
+            Status(r.Served ? "This boot was served, so the machine is not on " + Wording.Place("Machines") + "." : "The machine is not on " + Wording.Place("Machines") + ". Its last boot may be older than the time set in Settings.");
         }
 
         void Reveal(Machine m)
@@ -1543,6 +1543,12 @@ namespace PxeVice
             r.AppendText("\n");
             Heading(r, m.Name);
             Plain(r, m.Kind + (m.LastSeenUtc.HasValue ? "  ·  last seen " + Txt.Ago(m.LastSeenUtc, now) : ""), theme.Text3);
+            // The text further down says what Reset does: it must not say so when the button is off.
+            if (Offline)
+            {
+                r.AppendText("\n");
+                Small(r, "Reset is off. " + OfflineResetReason, theme.Accent, false);
+            }
             foreach (Awaited w in awaiting)
             {
                 if (w.Key != m.Key) continue;
@@ -1808,7 +1814,7 @@ namespace PxeVice
             if (err != null) Status("The reset stopped: " + err.Message);
             else if (failed > 0)
             {
-                Status(failed + (failed == 1 ? " change" : " changes") + " failed. See the Activity tab.");
+                Status(failed + (failed == 1 ? " change" : " changes") + " failed. See " + Wording.Place("Activity") + ".");
                 SelectTab(TabActivity);
             }
             else pendingDoneMessage = done == null || done.Count == 0 ? "Nothing was changed." : "Done: " + done.Count + (done.Count == 1 ? " change" : " changes") + ". Now boot the machine from the network: PxeVice tells what it gets.";
@@ -2060,7 +2066,7 @@ namespace PxeVice
             ISite s = site;
             if (s.Info.Demo)
             {
-                Status("The demo has no SMSPXE.log to open. Its lines are on the PXE boots tab.");
+                Status("The demo has no SMSPXE.log to open. Its lines are on " + Wording.Place("PXE boots") + ".");
                 return;
             }
             Status("Looking for SMSPXE.log on " + server + "…");
@@ -2214,7 +2220,7 @@ namespace PxeVice
             Menus.Add(m, "Keyboard shortcuts", delegate { ShowHelpPage(AboutDialog.ShortcutsPart); });
             Menus.Add(m, "Command line", delegate { ShowHelpPage(AboutDialog.CommandLinePart); });
             if (LayoutChoice.CanSwitch(layoutPolicy))
-                Menus.Add(m, newLayout ? "Classic layout" : "Try the new layout", delegate { SetLayoutLater(!newLayout, true); });
+                Menus.Add(m, newLayout ? "Classic layout" : "New layout", delegate { SetLayoutLater(!newLayout, true); });
             Menus.Separator(m);
             Menus.Add(m, "About PxeVice  (F1)", delegate { About(); });
             m.Show(anchor, at);

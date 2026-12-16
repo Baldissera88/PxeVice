@@ -133,8 +133,15 @@ namespace PxeVice
         // demo. The demo (without a screenshot) neither asks nor installs. A screenshot run draws the update pages and does nothing.
         public static void UseGates(bool demo, bool screenshot)
         {
-            CheckGate = delegate { return demo && !screenshot ? NotInDemo : DeviceGate.ForThisDevice(screenshot, false); };
-            InstallGate = delegate { return demo && !screenshot ? NotInDemo : DeviceGate.ForThisDevice(screenshot, false, true); };
+            if (screenshot)
+            {
+                // The picture of an update page shows the buttons as on a normal PC. The run asks for nothing and closes by itself.
+                CheckGate = null;
+                InstallGate = null;
+                return;
+            }
+            CheckGate = delegate { return demo ? NotInDemo : DeviceGate.ForThisDevice(false, false); };
+            InstallGate = delegate { return demo ? NotInDemo : DeviceGate.ForThisDevice(false, false, true); };
         }
 
         // The result of the last check in this run, or null.
@@ -259,6 +266,7 @@ namespace PxeVice
         static readonly Regex RxPre = new Regex("\"prerelease\"\\s*:\\s*true");
         static readonly Regex RxDraft = new Regex("\"draft\"\\s*:\\s*true");
         static readonly Regex RxDigest = new Regex("\"digest\"\\s*:\\s*\"sha256:([0-9a-fA-F]{64})\"");
+        static readonly Regex RxAnyAsset = new Regex("\"browser_download_url\"\\s*:\\s*\"[^\"]*\"");
         static readonly Regex RxBody = new Regex("\"body\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
         static readonly Regex RxTagPart = new Regex("\\A[A-Za-z0-9][A-Za-z0-9._+-]{0,63}\\z", RegexOptions.CultureInvariant);
 
@@ -278,12 +286,16 @@ namespace PxeVice
             r.Prerelease = RxPre.IsMatch(json) || RxDraft.IsMatch(json) || r.Latest.IndexOf('-') >= 0;
             r.Newer = !r.Prerelease && IsNewer(r.Latest, current);
             Regex files = new Regex("\"browser_download_url\"\\s*:\\s*\"(https://github\\.com/" + Regex.Escape(Repo) + "/releases/download/([^\"/]+)/(" + Regex.Escape(MsiName) + "|" + Regex.Escape(ExeName) + "|" + Regex.Escape(SumsName) + "))\"", RegexOptions.IgnoreCase);
-            int after = 0;
+            // The digest of an asset is the one between the address of the asset before it, of any name, and its own address.
+            // An asset with no digest does not take the digest of another one.
+            List<int> ends = new List<int>();
+            foreach (Match u in RxAnyAsset.Matches(json)) ends.Add(u.Index + u.Length);
             foreach (Match m in files.Matches(json))
             {
                 string digest = null;
+                int after = 0;
+                foreach (int e in ends) if (e <= m.Index && e > after) after = e;
                 foreach (Match d in RxDigest.Matches(json.Substring(after, m.Index - after))) digest = d.Groups[1].Value.ToLowerInvariant();
-                after = m.Index + m.Length;
                 // A plain tag in the address (no "..", "%" or spaces), so a changed answer cannot point an update elsewhere.
                 string tagPart = m.Groups[2].Value;
                 if (!RxTagPart.IsMatch(tagPart) || tagPart.IndexOf("..", StringComparison.Ordinal) >= 0) continue;
@@ -556,19 +568,25 @@ namespace PxeVice
         {
             if (hash == null || hash.Length != 64 || !IsHex(hash)) throw new InvalidOperationException("The update has no checksum to check it against, so it was not installed.");
             FileStream fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+            bool changed = false;
             try
             {
                 StringBuilder sb = new StringBuilder(64);
                 using (SHA256 h = SHA256.Create())
                     foreach (byte x in h.ComputeHash(fs)) sb.Append(x.ToString("x2", CultureInfo.InvariantCulture));
                 if (!string.Equals(sb.ToString(), hash, StringComparison.OrdinalIgnoreCase))
+                {
+                    changed = true;
                     throw new InvalidOperationException("The downloaded " + Path.GetFileName(file) + " was changed after it was checked, so it was not installed.");
+                }
                 fs.Position = 0;
                 return fs;
             }
             catch
             {
                 fs.Dispose();
+                // A file that does not match is deleted, as after the first check.
+                if (changed) try { File.Delete(file); } catch (Exception) { }
                 throw;
             }
         }

@@ -323,6 +323,10 @@ namespace PxeVice.Tests
             T.Check(HasKey(cli, "/list") && HasKey(cli, "--demo"), "the command line lists /list and --demo");
             T.Check(HelpTexts.CommandLineText().Contains("--layout"), "the text of the command line page");
             T.Check(HasKey(Cli.Help, "--layout new|classic") && HasKey(Cli.Help, "--fold"), "Cli.Help lists --layout and --fold");
+            T.Check(HasKey(cli, "--theme <name>") && HelpTexts.CommandLineText().Contains("--theme"), "--theme is on the command line page");
+            string shot = "";
+            foreach (string[] r in Cli.Help) if (r[0] == "--shot <file>") shot = r[1];
+            T.Check(shot.Contains("--layout new") && shot.Contains("--tab"), "--page for the lists says it needs --layout new, and --tab is the classic way");
         }
 
         static bool HasKey(string[][] rows, string key)

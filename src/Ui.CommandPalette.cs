@@ -625,7 +625,7 @@ namespace PxeVice
             }
             if (LayoutChoice.CanSwitch(layoutPolicy))
             {
-                CommandEntry lc = Entry(CommandGroups.Pages, newLayout ? "Use the classic layout" : "Use the new layout", newLayout ? "Back to the header and the tabs of PxeVice 2.0" : "A sidebar, one search and the same lists", "layout classic new sidebar switch try back", delegate { SetLayoutLater(!newLayout, true); });
+                CommandEntry lc = Entry(CommandGroups.Pages, newLayout ? "Classic layout" : "New layout", newLayout ? "Back to the header and the tabs of PxeVice 2.0" : "A sidebar, one search and the same lists", "layout classic new sidebar switch try back", delegate { SetLayoutLater(!newLayout, true); });
                 lc.Glyph = Glyphs.Theme;
                 l.Add(lc);
             }

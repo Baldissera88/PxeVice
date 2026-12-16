@@ -222,7 +222,7 @@ namespace PxeVice
         public WatchForm(Theme t)
         {
             theme = t;
-            Text = "PxeVice watch";
+            Text = "Watch window";
             Font = Fonts.Ui;
             Icon appIcon = Program.AppIcon();
             if (appIcon != null) Icon = appIcon;
@@ -354,7 +354,7 @@ namespace PxeVice
             icon.ContextMenuStrip = menu;
             Icon appIcon = Program.AppIcon();
             icon.Icon = appIcon ?? SystemIcons.Application;
-            icon.Text = "PxeVice watch";
+            icon.Text = "PxeVice Watch window";
             icon.MouseClick += delegate (object s, MouseEventArgs e)
             {
                 if (e.Button == MouseButtons.Left && ShowWatch != null) ShowWatch(this, EventArgs.Empty);

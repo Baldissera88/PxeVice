@@ -35,7 +35,7 @@ PxeVice 3.0 has a second layout to try, beside the classic one. The classic layo
 
 <img src="docs/images/pxevice-new-overview.png" width="760" alt="The new layout: a sidebar with the pages, one search box and the Overview">
 
-- **A new layout, if you want it.** A sidebar, a top bar and one search. Select **Try the new UI** on the Overview, or use **Settings > Appearance** or the policy `Layout`. Nothing is read again when you switch. See [The two layouts](#the-two-layouts).
+- **A new layout, if you want it.** A sidebar, a top bar and one search. Select **New layout** on the Overview, or use **Settings > Appearance** or the policy `Layout`. Nothing is read again when you switch. See [The two layouts](#the-two-layouts).
 - **A command palette.** Ctrl+K or Ctrl+P, in both layouts, finds a page, a machine, an action, a setting or a Help page by typing.
 - **One update window.** It shows each step (downloading, checking, closing PxeVice, installing, starting again) and, when something fails, why, with **Retry**, **Show the log** and **Release page**. **What's new** shows what changed. The update to 3.0.0 itself still shows the 2.0 window. See [Updates](#updates).
 - **A Watch window** that stays on top, with Windows notifications for a new PXE boot that was not serviced and for a machine you reset that boots again. See [Watch](#watch).
@@ -120,7 +120,7 @@ The full list is in [CHANGELOG.md](CHANGELOG.md), and in PxeVice under **Help > 
   </tr>
 </table>
 
-**How to switch.** **Try the new UI** on the Overview, **Try the new layout** in the Help menu, **Settings > Appearance > Layout**, or the command palette. **Classic layout** in the same places switches back, and PxeVice remembers your choice. `--layout new` or `--layout classic` chooses the layout for one run, and `--fold` starts with the sidebar folded. An administrator can fix the layout for everyone with the policy `Layout`, which also removes the switches.
+**How to switch.** **New layout** on the Overview and in the Help menu, **Settings > Appearance > Layout**, or the command palette. **Classic layout** in the same places switches back, and PxeVice remembers your choice. `--layout new` or `--layout classic` chooses the layout for one run, and `--fold` starts with the sidebar folded. An administrator can fix the layout for everyone with the policy `Layout`, which also removes the switches.
 
 **The sidebar** folds to icons with Ctrl+B or **Fold the sidebar** in Settings, and folds by itself when the window is narrower than 1000 pixels. **Back and Forward** go between pages and remember the selected machine, the filter and the search of each.
 
@@ -356,7 +356,7 @@ Every change, and every next PXE boot after a reset, is written to `%LOCALAPPDAT
 
 ## Help
 
-The **Help** button has **PXE health of the site**, **Watch window**, **What's new in PxeVice**, **Check for updates now**, **What is sent (usage data)**, **Report a problem**, **Suggest a feature**, **Tell the author you use PxeVice**, **Keyboard shortcuts**, **Command line**, **Try the new layout** (or **Classic layout**), PxeVice on GitHub and About (F1). The first three of those, Report a problem, Suggest a feature and Tell the author, open a GitHub issue, a GitHub discussion or an e-mail, filled in with what is on the page. You look it through and send it: PxeVice sends nothing by itself. What PxeVice adds is the version, Windows, what was open and the last errors, with site, server, machine and user names, MAC addresses, IDs and links replaced by `<name>`, `<mac>`, `<id>` and `<link>`.
+The **Help** button has **PXE health of the site**, **Watch window**, **What's new in PxeVice**, **Check for updates now**, **What is sent (usage data)**, **Report a problem**, **Suggest a feature**, **Tell the author you use PxeVice**, **Keyboard shortcuts**, **Command line**, **New layout** (or **Classic layout**), PxeVice on GitHub and About (F1). The first three of those, Report a problem, Suggest a feature and Tell the author, open a GitHub issue, a GitHub discussion or an e-mail, filled in with what is on the page. You look it through and send it: PxeVice sends nothing by itself. What PxeVice adds is the version, Windows, what was open and the last errors, with site, server, machine and user names, MAC addresses, IDs and links replaced by `<name>`, `<mac>`, `<id>` and `<link>`.
 
 ## Themes
 

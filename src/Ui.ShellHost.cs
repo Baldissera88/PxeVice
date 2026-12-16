@@ -101,6 +101,7 @@ namespace PxeVice
             if (newLayout == toNew && sidebar.Visible == toNew) return;
             newLayout = toNew;
             AboutDialog.LayoutKeys = toNew;
+            Wording.NewLayout = toNew;
             machines.Fluid = requests.Fluid = flags.Fluid = activity.Fluid = toNew;
             SuspendLayout();
             try
@@ -165,7 +166,7 @@ namespace PxeVice
 
         void SetLayoutButton()
         {
-            overview.SetLayoutButton(newLayout ? "Classic layout" : "Try the new UI", LayoutChoice.CanSwitch(layoutPolicy));
+            overview.SetLayoutButton(newLayout ? "Classic layout" : "New layout", LayoutChoice.CanSwitch(layoutPolicy));
         }
 
         // Narrower than 1000 px, the sidebar folds by itself. Wider, it follows the saved choice.
@@ -264,7 +265,7 @@ namespace PxeVice
                 if (before == want) ShowView();
                 Visited();
             }
-            Status(toNew ? "The new layout. Switch back with Classic layout on the Overview or in the Help menu." : "The classic layout.");
+            Status(toNew ? "New layout. Switch back with Classic layout on the Overview or in the Help menu." : "Classic layout.");
             Invalidate(true);
         }
 
