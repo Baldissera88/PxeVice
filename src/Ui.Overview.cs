@@ -116,6 +116,51 @@ namespace PxeVice
 
         public bool LayoutButtonVisible { get { return bLayout.Visible; } }
 
+        VersionCard card;
+        Action<CardButton> cardClick;
+        SettingRow cardRow;
+
+        // The version card at the top of the page. Called when the state changes: the card is made again in its place, and the
+        // rest of the page stays as it is.
+        public void ShowVersion(VersionCard c, Action<CardButton> click)
+        {
+            card = c;
+            cardClick = click;
+            if (items.Count == 0) return;
+            if (cardRow != null)
+            {
+                items.Remove(cardRow);
+                col.Controls.Remove(cardRow);
+                cardRow.Dispose();
+            }
+            cardRow = BuildCard();
+            if (cardRow == null) { Relayout(); return; }
+            items.Insert(0, cardRow);
+            col.Controls.Add(cardRow);
+            if (theme != null) cardRow.ApplyTheme(theme);
+            Relayout();
+        }
+
+        // The card shown now, or null.
+        public VersionCard Card { get { return card; } }
+
+        SettingRow BuildCard()
+        {
+            if (card == null) return null;
+            List<Control> bs = new List<Control>();
+            foreach (CardButton b in card.Buttons())
+            {
+                CardButton which = b;
+                FlatButton f = Small(VersionCard.Label(b), delegate { if (cardClick != null) cardClick(which); });
+                f.Primary = b == CardButton.Install;
+                f.Enabled = card.State != CardState.Checking;
+                bs.Add(f);
+            }
+            string glyph = card.State == CardState.UpToDate ? Glyphs3.Accept : card.State == CardState.CouldNotCheck ? Glyphs3.Warning : card.State == CardState.Available ? Glyphs3.Play : Glyphs.Info;
+            string status = card.StatusLine(DateTime.Now);
+            return new SettingRow(glyph, card.FirstLine(), status.Length == 0 ? null : status, bs.Count == 0 ? null : new ButtonStrip(bs.ToArray()));
+        }
+
         public override void ApplyTheme(Theme t)
         {
             base.ApplyTheme(t);
@@ -138,6 +183,8 @@ namespace PxeVice
         public void Fill(OverviewData o, List<RecentMachine> recent, bool connected, Action<string> showMachine, Action<string> showFilter, Action health, Action settings, Action help)
         {
             Clear();
+            cardRow = BuildCard();
+            if (cardRow != null) Add(cardRow);
             if (!connected)
             {
                 Add(new SettingRow(Glyphs3.Server, "Connect to a site", "PxeVice has not read a site yet. Check the site server under Site in Settings, or press Refresh.", new ButtonStrip(Small("Settings", settings))));

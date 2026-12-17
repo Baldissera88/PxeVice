@@ -344,7 +344,7 @@ namespace PxeVice.Tests
             T.Equal(SettingApply.Now, SettingsCatalog.Find("theme").Apply, "the theme is used at once");
             T.Equal(SettingApply.Now, SettingsCatalog.Find("watchseconds").Apply, "the interval is used at once");
             T.Equal(SettingApply.Now, SettingsCatalog.Find("layout").Apply, "the layout is used at once");
-            T.Check(SettingsCatalog.Find("updatecheck").Summary.StartsWith("8 seconds after PxeVice opens, then every 6 hours, it asks GitHub for the latest release."), "the update check says when it asks");
+            T.Check(SettingsCatalog.Find("updatecheck").Summary.StartsWith("When PxeVice opens, then every 6 hours, it asks GitHub for the latest release."), "the update check says when it asks");
             T.Equal("30 s", SettingValues.Text("WatchSeconds", "30", "10"), "seconds");
             T.Equal("10 s", SettingValues.Text("WatchSeconds", null, "10"), "the default seconds");
             T.Equal("24 h", SettingValues.Text("RequestHours", null, "24"), "hours");

@@ -14,6 +14,47 @@ namespace PxeVice
         // Set by the main window: asks and installs, after the window that asked has closed. Settings uses it.
         public static Action<UpdateInfo> Install;
 
+        // The version card as it is now, for the Overview and for Settings. Set by the main window. CardChanged tells Settings.
+        public static VersionCard Card;
+        public static Action CardChanged;
+        // Set by the main window: asks GitHub and shows the answer on the card. Settings uses it.
+        public static Action CheckNow;
+
+        // The card for a check that ended (or null for one that is not made yet) on this PC.
+        public static VersionCard CardFor(UpdateInfo r)
+        {
+            bool msi = Updater.IsInstalled(Program.Location);
+            return VersionCard.Make(Cli.Version, Program.BuildDate, msi, Updater.CheckBlockKind, r, r != null && r.Newer && Updater.CanInstall(r, msi));
+        }
+
+        // The card of --demo and of the pictures: no network, a made-up answer. --select picks it for a picture: checking,
+        // update-available, could-not-check, turned-off, turned-off-policy or gated. Anything else is up to date.
+        public static VersionCard DemoCard(string select, bool shot)
+        {
+            VersionCard c = new VersionCard();
+            c.Version = Cli.Version;
+            c.BuildDate = Program.BuildDate;
+            c.Msi = true;
+            c.CheckedLocal = shot ? DateTime.Today.AddHours(8).AddMinutes(41) : DateTime.Now.AddMinutes(-3);
+            switch ((select ?? "").ToLowerInvariant())
+            {
+                case "checking": c.State = CardState.Checking; c.CheckedLocal = null; break;
+                case "update-available": c.State = CardState.Available; c.Available = DemoVersion(); c.CanInstall = true; break;
+                case "could-not-check": c.State = CardState.CouldNotCheck; break;
+                case "turned-off": c.State = CardState.TurnedOff; break;
+                case "turned-off-policy": c.State = CardState.TurnedOff; c.ByPolicy = true; break;
+                case "gated": c.State = CardState.Gated; break;
+                default: c.State = CardState.UpToDate; break;
+            }
+            return c;
+        }
+
+        // True for a --select that names a state of the version card and not a machine.
+        public static bool IsCardState(string select)
+        {
+            return Array.IndexOf(new string[] { "checking", "update-available", "could-not-check", "turned-off", "turned-off-policy", "gated" }, (select ?? "").ToLowerInvariant()) >= 0;
+        }
+
         public static void OpenRelease(string url)
         {
             if (!Links.IsGitHub(url)) url = Updater.ReleasesUrl;
@@ -54,7 +95,7 @@ namespace PxeVice
             "### What's new\n\n"
             + "- **Update window**: five steps and a bar, and when something fails, Retry, Show the log and Release page\n"
             + "- **What's new** in the Help menu and in Settings > Updates\n"
-            + "- The check for a new version runs 8 seconds after PxeVice opens and then every 6 hours\n"
+            + "- The check for a new version runs when PxeVice opens and then every 6 hours, and the Overview shows the answer\n"
             + "- A new version is installed only after its checksum was checked twice\n\n"
             + "### Fixed\n\n"
             + "- A release that is still being published is not offered; PxeVice asks again at the next check\n"
@@ -126,23 +167,28 @@ namespace PxeVice
             catch (InvalidOperationException) { }
         }
 
-        // About 8 seconds after the window is shown, then every 6 hours while PxeVice is open. Called when the window was shown,
-        // and not for --demo or --shot. The gates are set in the constructor, so Check for updates now is gated in the demo too.
+        // Right after the window is shown (FirstCheckAfter is zero), then every 6 hours while PxeVice is open. Called when the window
+        // was shown, and not for --demo or --shot. The gates are set in the constructor, so Check for updates now is gated in the
+        // demo too. The question to GitHub and the reading of the device run on a worker thread, so the start is not slower.
         void StartUpdateCheck()
         {
             Updater.CleanUp(Program.Location);
             UpdateHost.Install = delegate (UpdateInfo r) { UiLater(delegate { InstallUpdate(r, true); }); };
+            UpdateHost.CheckNow = delegate { CheckUpdatesNow(); };
             CheckInstalledVersion();
             updateTimer = new System.Windows.Forms.Timer();
-            updateTimer.Interval = (int)Updater.FirstCheckAfter.TotalMilliseconds;
+            updateTimer.Interval = Math.Max(1, (int)Updater.FirstCheckAfter.TotalMilliseconds);
             updateTimer.Tick += Safe.Wrap(delegate
             {
                 updateTimer.Interval = (int)Updater.CheckEvery.TotalMilliseconds;
-                if (Updater.CheckBlocked != null || installingUpdate) return;
-                Updater.CheckAsync(delegate (UpdateInfo r) { UiLater(delegate { UpdateChecked(r, false); }); });
+                // The first check shows Checking on the card, the ones after it change the card only when they have an answer.
+                if (!installingUpdate) CheckForCard(!firstCheckDone, false, null);
+                firstCheckDone = true;
             });
             updateTimer.Start();
         }
+
+        bool firstCheckDone;
 
         // An install was started before this start: say so when it did not change the version.
         void CheckInstalledVersion()
@@ -188,7 +234,82 @@ namespace PxeVice
             string blocked = Updater.CheckBlocked;
             if (blocked != null) { Status(blocked); return; }
             Status("Asking GitHub\u2026");
-            Updater.CheckAsync(delegate (UpdateInfo r) { UiLater(delegate { UpdateChecked(r, true); }); });
+            CheckForCard(true, true, null);
+        }
+
+        // Asks GitHub on a worker thread and shows the answer on the version card. showChecking: the card says Checking meanwhile.
+        // manual: the answer is said in the status bar too. then runs on the window's thread with the answer, when there is one.
+        void CheckForCard(bool showChecking, bool manual, Action<UpdateInfo> then)
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    if (Updater.CheckBlockKind != UpdateBlock.None)
+                    {
+                        SetCard(UpdateHost.CardFor(null));
+                        return;
+                    }
+                    if (showChecking) SetCard(UpdateHost.CardFor(null));
+                    UpdateInfo r = Updater.Check();
+                    VersionCard done = UpdateHost.CardFor(r);
+                    UiLater(delegate
+                    {
+                        ShowCard(done);
+                        UpdateChecked(r, manual);
+                        if (then != null) then(r);
+                    });
+                }
+                catch (Exception ex) { UiLater(delegate { Safe.Say("The update check failed: " + ex.Message); }); }
+            });
+        }
+
+        void SetCard(VersionCard c)
+        {
+            UiLater(delegate { ShowCard(c); });
+        }
+
+        void ShowCard(VersionCard c)
+        {
+            UpdateHost.Card = c;
+            overview.ShowVersion(c, CardClicked);
+            if (UpdateHost.CardChanged != null) UpdateHost.CardChanged();
+        }
+
+        // A button of the version card.
+        void CardClicked(CardButton b)
+        {
+            switch (b)
+            {
+                case CardButton.Install: InstallFromCard(); break;
+                case CardButton.WhatsNew: ShowWhatsNew(); break;
+                case CardButton.ReleasePage:
+                    UpdateInfo last = Updater.Last;
+                    UpdateHost.OpenRelease(last != null && last.Newer ? last.Url : Updater.ReleasesUrl);
+                    break;
+                default: CheckUpdatesNow(); break;
+            }
+        }
+
+        // Install on the card looks at the release again first, so that a card that is hours old never installs an old answer.
+        void InstallFromCard()
+        {
+            string blocked = Updater.CheckBlocked;
+            if (blocked != null) { Status(blocked); return; }
+            Status("Asking GitHub\u2026");
+            CheckForCard(true, false, delegate (UpdateInfo r)
+            {
+                if (r.Error != null) Status(r.Error);
+                else if (!r.Newer) Status("PxeVice " + Cli.Version + " is up to date.");
+                else InstallUpdate(r, false);
+            });
+        }
+
+        // --demo and --shot: the card says a made-up answer, and nothing is asked. --select picks it for a picture.
+        void ShowDemoCard()
+        {
+            bool shot = Program.Start.Shot != null;
+            ShowCard(UpdateHost.DemoCard(shot ? Program.Start.Select : null, shot));
         }
 
         // The Update button of the banner.

@@ -26,7 +26,7 @@ namespace PxeVice
         // A theme given with --theme for this run only, or null.
         public static string ThemeOverride;
 
-        public const string BuildDate = "23 November 2026";
+        public const string BuildDate = "17 December 2026";
 
         [DllImport("kernel32.dll")]
         static extern bool AttachConsole(int pid);

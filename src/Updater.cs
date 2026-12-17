@@ -110,8 +110,9 @@ namespace PxeVice
         // The version an install was started for, kept until PxeVice opens again.
         public const string ExpectedPref = "UpdateExpected";
 
-        // The first check comes this long after the window is shown, then one every CheckEvery while PxeVice stays open.
-        public static readonly TimeSpan FirstCheckAfter = TimeSpan.FromSeconds(8);
+        // The first check comes this long after the window is shown (at once, on a worker thread), then one every CheckEvery while
+        // PxeVice stays open.
+        public static readonly TimeSpan FirstCheckAfter = TimeSpan.Zero;
         public static readonly TimeSpan CheckEvery = TimeSpan.FromHours(6);
 
         // Where the settings are kept. Replaced in the tests.
@@ -181,6 +182,17 @@ namespace PxeVice
                 if (Policy(PolicyCheck)) return "Your organization has turned off the update check with the policy value " + PolicyCheck + ".";
                 if (GetPref("UpdateCheck") == "0") return "The update check is turned off in Settings.";
                 return Gated(CheckGate);
+            }
+        }
+
+        // What stops the check now, for the version card: the policy, the setting or the device (demo, SYSTEM, Windows PE, setup).
+        public static UpdateBlock CheckBlockKind
+        {
+            get
+            {
+                if (Policy(PolicyCheck)) return UpdateBlock.Policy;
+                if (GetPref("UpdateCheck") == "0") return UpdateBlock.Setting;
+                return Gated(CheckGate) != null ? UpdateBlock.Gate : UpdateBlock.None;
             }
         }
 

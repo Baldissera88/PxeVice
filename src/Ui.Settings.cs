@@ -863,23 +863,35 @@ namespace PxeVice
             return new SettingRow(glyph, title, desc, box);
         }
 
+        // The status line of the version card, for the Version row.
         static string LastCheckText()
         {
-            DateTime? last = Updater.LastChecked;
-            if (Updater.CheckBlocked != null) return Updater.CheckBlocked;
-            if (Updater.Last != null) return UpdateText(Updater.Last);
-            return last.HasValue ? "Last checked " + Txt.Local(last.Value) + "." : "Not checked yet.";
+            VersionCard c = UpdateHost.Card;
+            if (c == null)
+            {
+                DateTime? last = Updater.LastChecked;
+                if (Updater.CheckBlocked != null) return Updater.CheckBlocked;
+                if (Updater.Last != null) return UpdateText(Updater.Last);
+                return last.HasValue ? "Last checked " + Txt.Local(last.Value) + "." : "Not checked yet.";
+            }
+            return CardText(c);
         }
 
         static string UpdateText(UpdateInfo r)
         {
-            if (r.Error != null) return r.Error;
-            if (r.Newer)
+            return CardText(UpdateHost.CardFor(r));
+        }
+
+        static string CardText(VersionCard c)
+        {
+            string s = c.StatusLine(DateTime.Now);
+            if (c.State == CardState.Gated) return Updater.CheckBlocked ?? "Updates are not checked here.";
+            if (c.State == CardState.Available)
             {
-                string why = Updater.WhyNotInstall(r, Updater.IsInstalled(Program.Location));
-                return "PxeVice " + r.Latest + " is available. Press Update." + (why == null ? " It can be installed from there." : " Install is not offered: " + why);
+                string why = Updater.WhyNotInstall(Updater.Last, Updater.IsInstalled(Program.Location));
+                return s + ". Press Update." + (why == null ? " It can be installed from there." : " Install is not offered: " + why);
             }
-            return "PxeVice is up to date. Checked " + Txt.Local(r.CheckedUtc) + ".";
+            return s.EndsWith("\u2026") ? s : s + ".";
         }
 
         void UpdateLogVice()

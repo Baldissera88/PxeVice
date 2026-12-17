@@ -142,7 +142,7 @@ namespace PxeVice.Tests
 
         static void Schedule()
         {
-            T.Equal(8.0, Updater.FirstCheckAfter.TotalSeconds, "first check after 8 seconds");
+            T.Equal(0.0, Updater.FirstCheckAfter.TotalSeconds, "first check right after the window is shown");
             T.Equal(6.0, Updater.CheckEvery.TotalHours, "then every 6 hours");
         }
 

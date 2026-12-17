@@ -9,7 +9,7 @@
       <string id="SUPPORTED_PxeVice_2_0">PxeVice 2.0.0 or later</string>
       <string id="SUPPORTED_PxeVice_3_0">PxeVice 3.0.0 or later</string>
       <string id="DisableUpdateCheck">Turn off the update check</string>
-      <string id="DisableUpdateCheck_Help">PxeVice checks GitHub for a newer version 8 seconds after it opens and then every 6 hours, and shows an Update button when one is available. It sends nothing about the user or the site.
+      <string id="DisableUpdateCheck_Help">PxeVice checks GitHub for a newer version when it opens and then every 6 hours, and shows an Update button when one is available. It sends nothing about the user or the site.
 
 If you enable this policy, PxeVice does not check for updates, does not show the Update button, and users cannot turn the check on. Use this when you deploy PxeVice with Intune or ConfigMgr.
 

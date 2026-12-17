@@ -17,6 +17,8 @@ namespace PxeVice
             FlatButton bNow = SmallButton("Check now", delegate
             {
                 if (Updater.CheckBlocked != null) { checkRow.Desc = Updater.CheckBlocked; Relayout(); return; }
+                // The main window asks and shows the answer on its version card, and tells this row when it is there.
+                if (UpdateHost.CheckNow != null) { UpdateHost.CheckNow(); return; }
                 checkRow.Desc = "Asking GitHub\u2026";
                 Relayout();
                 Updater.CheckAsync(delegate (UpdateInfo r)
@@ -45,6 +47,14 @@ namespace PxeVice
             l.Add(Bind("whatsnew", new SettingRow(Glyphs3.History, "What's new", null, new ButtonStrip(bShow))));
             checkRow = new SettingRow(Glyphs.Info, "Version", "Version " + Cli.Version + ". " + LastCheckText(), new ButtonStrip(bNow, bNews));
             l.Add(Bind("version", checkRow));
+            // The version card of the Overview says the same, and this row follows it while Settings is open.
+            Action follow = delegate
+            {
+                try { BeginInvoke((MethodInvoker)delegate { checkRow.Desc = "Version " + Cli.Version + ". " + LastCheckText(); Relayout(); }); }
+                catch (Exception) { }
+            };
+            UpdateHost.CardChanged += follow;
+            Disposed += delegate { UpdateHost.CardChanged -= follow; };
         }
     }
 }
