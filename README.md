@@ -31,9 +31,9 @@ It is one portable exe with an MSI for deployment, and a companion to [LogVice](
 
 ## What's new in 3.1
 
-The Overview has a **version card** at the top, in both layouts. It says which version is installed, whether it is the MSI or the exe and when it was built, and whether it is the newest.
+The Overview has a **version card** at the top, in both layouts. It says which version is installed, whether it is the MSI or the exe and when it was built, and whether it is the newest. It is the same card as in the other Vice tools.
 
-<img src="docs/images/pxevice-version-card.png" width="760" alt="The version card on the Overview: Installed 3.1.0 (MSI), 17 December 2026, and 3.2.0 is available with Install and What's new">
+<img src="docs/images/pxevice-version-card.png" width="760" alt="The version card on the Overview: Installed 3.1.0 (MSI), 17 December 2026, and 3.2.0 is ready with Update, What's new and Check now">
 
 - **Installed: 3.1.0 (MSI), 17 December 2026**, and under it one line: *Checking for updates…*, *Up to date, checked at 08:41*, *3.2.0 is available* with **Install** and **What's new**, *Could not check: GitHub could not be reached* with **Retry**, or *Update check turned off* in Settings or by your organization. **Check now** asks again.
 - **PxeVice checks when it opens**, not after a delay, and then every 6 hours. The same rules as before: no pre-releases, the setting and the policy `DisableUpdateCheck` are respected, and nothing is asked as SYSTEM, in Windows PE or during setup. See [Updates](#updates).
@@ -219,7 +219,7 @@ The template is revision 1.1 from 3.0.0. A setting that a policy fixes shows in 
 
 ## Overview
 
-The first tab. At the top is the version card: the installed version, MSI or exe, the build date and the update state, with **Install** and **What's new** when there is a newer version. Then it says what the last day looked like (how many PXE boots came in, how many were served and how many were not), how many machines need a look, with the ones that were not serviced first and **Open** next to each, what is left behind most often, the machines you opened lately, and links to the PXE health and Help. The time it looks back follows **PXE boots from the last** in Settings.
+The first tab. At the top is the version card: the installed version, MSI or exe, the build date and the update state ("Up to date, checked at 08:41", "3.2.0 is ready", "GitHub could not be reached", "Update check is off" or "Updates are managed by your organization"), with **Update**, **What's new** and **Check now**. Then it says what the last day looked like (how many PXE boots came in, how many were served and how many were not), how many machines need a look, with the ones that were not serviced first and **Open** next to each, what is left behind most often, the machines you opened lately, and links to the PXE health and Help. The time it looks back follows **PXE boots from the last** in Settings.
 
 **Alt+Left** and **Alt+Right**, and the mouse's back and forward buttons, go between the tabs and machines you looked at, like a browser.
 
@@ -314,7 +314,7 @@ The service account is only used over the network. On the site server itself the
 
 ## Updates
 
-PxeVice checks when it opens, and then every 6 hours, by asking GitHub for the latest release. The version card at the top of the Overview shows the answer, and a banner says so when there is a newer one. Nothing about you or the site is sent: it is one request for the latest release of `Baldissera88/PxeVice`, like a browser would make. It does not check as SYSTEM, in Windows PE, during Windows setup or the Enrollment Status Page, or while a task sequence runs. `PxeVice.exe /checkupdate` asks from the command line, and is stopped in the same cases.
+PxeVice checks when it opens, and then every 6 hours, by asking GitHub for the latest release. The version card at the top of the Overview shows the answer, and a banner says so when there is a newer one. **Update** on the card looks at the release again before it asks, so a release whose files were attached after it was published still installs. When the policy `DisableUpdateInstall` is set, the card has no Update button and says "Updates are managed by your organization." Nothing about you or the site is sent: it is one request for the latest release of `Baldissera88/PxeVice`, like a browser would make. It does not check as SYSTEM, in Windows PE, during Windows setup or the Enrollment Status Page, or while a task sequence runs. `PxeVice.exe /checkupdate` asks from the command line, and is stopped in the same cases.
 
 <p><img src="docs/images/pxevice-update.png" width="560" alt="The update window with the five steps and a bar"></p>
 
