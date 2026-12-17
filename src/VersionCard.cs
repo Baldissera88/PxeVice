@@ -1,143 +1,376 @@
-namespace PxeVice
+// The version card of the Vice tools: the installed version and the answer of the update check, on the Start page.
+// This file is the same in every Vice tool. Change it in one, copy it to all, and update the hash in
+// tests/VersionCardTests.cs (sha256sum src/VersionCard.cs src/Ui.VersionCard.cs). What differs per tool is in its
+// own adapter file (VersionHost.cs or Ui.VersionHost.cs). No WinForms here, so the tests of every tool can build it.
+namespace Vice.Shared
 {
     using System;
-    using System.Collections.Generic;
     using System.Globalization;
 
-    // Why PxeVice does not ask GitHub now, as far as the version card is concerned.
-    public enum UpdateBlock
+    public enum VersionCardState
     {
-        None, Setting, Policy, Gate
+        // Before the first check of this start.
+        NotChecked,
+        Checking,
+        UpToDate,
+        Available,
+        Failed,
+        // The setting Check for updates is off. Check now still asks.
+        Off,
+        // The policy DisableUpdateCheck is set. Nothing is asked.
+        Managed,
+        // No check here at all: a screenshot, SYSTEM, Windows PE, Windows setup or a task sequence. Host.Quiet says why.
+        Quiet,
+        // Update was pressed: the release is looked at again before anything is installed.
+        Resolving
     }
 
-    // What the version card on the Start page shows.
-    public enum CardState
+    // What one check found, in the words of the card. The adapter fills it from the tool's own update answer.
+    public sealed class VersionCheck
     {
-        Checking, UpToDate, Available, CouldNotCheck, TurnedOff, Gated
+        public string Latest;
+        public bool Newer;
+        // Null when GitHub answered. Otherwise the reason, such as "GitHub could not be reached.".
+        public string Error;
+        public DateTime CheckedUtc;
     }
 
-    // A button of the card. The window decides what each one does.
-    public enum CardButton
+    // The colours of the card as ARGB values, taken from the tool's theme by the adapter.
+    public sealed class VersionCardColors
     {
-        Install, WhatsNew, ReleasePage, Retry, CheckNow
+        public int Back, Card, Line, Text, Text2, Accent, OnAccent, Hover, Ok, Warn, Err;
     }
 
-    // The words and the buttons of the version card, the same in every Vice tool: the installed version, how it was installed,
-    // and one line for the update. No window code is in here, so the tests can read every state.
-    public sealed class VersionCard
+    // What the card needs from the tool. Every member is called on the UI thread.
+    public interface IVersionHost
     {
-        public CardState State = CardState.Checking;
-        // For TurnedOff: true when the policy DisableUpdateCheck did it, false when the setting in PxeVice did.
-        public bool ByPolicy;
-        public string Version;
-        // As written in the first line, such as "17 December 2026". Empty when it is not known.
-        public string BuildDate;
-        // True for the MSI install, false for the exe.
-        public bool Msi;
-        // When the last check ended, in local time, and the version it found when that is newer.
-        public DateTime? CheckedLocal;
-        public string Available;
-        // Why the check failed, without a full stop. Empty for the usual: GitHub could not be reached.
-        public string Reason;
-        // True when Install is allowed (the setting, the policy and the device), so that the card offers Install and not Release page.
-        public bool CanInstall;
+        // "TrackVice".
+        string Product { get; }
+        // "3.0.3".
+        string Version { get; }
+        // "23 November 2026", or empty.
+        string BuildDate { get; }
+        // True for the MSI install, false for an exe run from a folder.
+        bool IsMsi { get; }
+        VersionCardColors Colors { get; }
+        // Why no check may run here at all, or null. Screenshot and demo runs, SYSTEM, Windows PE, setup, a task sequence.
+        string Quiet { get; }
+        // The policy DisableUpdateCheck: nothing is asked, the card says the organization manages updates.
+        bool PolicyOff { get; }
+        // The policy DisableUpdateInstall (where the tool has it): checks run, Update is not offered.
+        bool InstallOff { get; }
+        // The setting Check for updates.
+        bool CheckOn { get; }
+        // Asks GitHub for the latest release. done may be called on any thread, once.
+        void CheckNow(Action<VersionCheck> done);
+        // Update was pressed for shown. The host looks at the release again (no cache), calls resolved with what it found
+        // (or null when the look failed) on any thread, then installs or opens the release page as it does today.
+        void Install(VersionCheck shown, Action<VersionCheck> resolved);
+        // What's new: the release notes of the new version, or the changelog.
+        void WhatsNew();
+    }
 
-        public const string DefaultReason = "GitHub could not be reached";
+    public enum VersionCardAction { None, Update, WhatsNew, CheckAgain, CheckNow }
 
-        public string InstallType { get { return Msi ? "MSI" : "exe"; } }
+    // What the card shows now. Built by VersionCardModel.View, drawn by VersionCard.
+    public sealed class VersionCardView
+    {
+        public VersionCardState State;
+        // "Up to date, checked at 08:41".
+        public string Status = "";
+        // "Installed: 3.0.3 (MSI), 23 November 2026".
+        public string Installed = "";
+        // A second line under the status, or empty: why a check could not run, or that updates are managed.
+        public string Detail = "";
+        // 0 quiet, 1 good, 2 news (accent), 3 warning.
+        public int Tone;
+        // The buttons from left to right. CheckNow is always the last one.
+        public VersionCardAction[] Actions = new VersionCardAction[0];
+        public bool CheckNowEnabled;
+        public bool Busy;
 
-        // "Installed: 3.1.0 (MSI), 17 December 2026"
-        public string FirstLine()
+        public static string Label(VersionCardAction a)
         {
-            string s = "Installed: " + Version + " (" + InstallType + ")";
-            if (!string.IsNullOrEmpty(BuildDate)) s += ", " + BuildDate;
-            return s;
-        }
-
-        // The update line, or "" for a card that shows the version only.
-        public string StatusLine(DateTime nowLocal)
-        {
-            switch (State)
+            switch (a)
             {
-                case CardState.Checking: return "Checking for updates\u2026";
-                case CardState.UpToDate: return "Up to date" + CheckedPart(nowLocal);
-                case CardState.Available: return Available + " is available";
-                case CardState.CouldNotCheck: return "Could not check: " + (string.IsNullOrEmpty(Reason) ? DefaultReason : Reason.TrimEnd('.'));
-                case CardState.TurnedOff: return ByPolicy ? "Update check turned off by your organization" : "Update check turned off in Settings";
+                case VersionCardAction.Update: return "Update";
+                case VersionCardAction.WhatsNew: return "What's new";
+                case VersionCardAction.CheckAgain: return "Check again";
+                case VersionCardAction.CheckNow: return "Check now";
                 default: return "";
             }
         }
 
-        // ", checked at 08:41", with the day when the check was not today.
-        string CheckedPart(DateTime nowLocal)
+        // For screen readers: the whole card as one sentence.
+        public string Spoken
         {
-            if (!CheckedLocal.HasValue) return "";
-            DateTime c = CheckedLocal.Value;
-            string s = ", checked at " + c.ToString("HH:mm", CultureInfo.InvariantCulture);
-            if (c.Date != nowLocal.Date) s += " on " + c.ToString("d MMMM", CultureInfo.InvariantCulture);
+            get { return Status + ". " + Installed + "." + (Detail.Length > 0 ? " " + Detail : ""); }
+        }
+    }
+
+    // The state of the card and when it checks: at once when the window opens, then every 6 hours, one check at a time.
+    public sealed class VersionCardModel
+    {
+        public static readonly TimeSpan Every = TimeSpan.FromHours(6);
+
+        readonly IVersionHost host;
+        // The clock. Replaced in the tests.
+        public Func<DateTime> UtcNow = delegate { return DateTime.UtcNow; };
+        // Runs a callback of the host on the UI thread. The card sets it; the tests run it at once.
+        public Action<Action> Post = delegate (Action a) { a(); };
+        // Called on the UI thread when the card must be drawn again.
+        public event Action Changed;
+
+        public VersionCardState State = VersionCardState.NotChecked;
+        public VersionCheck Last;
+        DateTime? started;
+        bool inFlight;
+        int generation;
+
+        public VersionCardModel(IVersionHost host)
+        {
+            if (host == null) throw new ArgumentNullException("host");
+            this.host = host;
+        }
+
+        public IVersionHost Host { get { return host; } }
+        public bool InFlight { get { return inFlight; } }
+        public DateTime? StartedUtc { get { return started; } }
+
+        // The window was shown: check now, also when a check of an earlier start was recent.
+        public bool Opened()
+        {
+            return Begin(false);
+        }
+
+        // The timer: a check when the last one started 6 hours ago or more.
+        public bool Tick()
+        {
+            if (inFlight) return false;
+            DateTime now = UtcNow();
+            if (started.HasValue && now >= started.Value && now - started.Value < Every) return false;
+            return Begin(false);
+        }
+
+        // Check now and Check again.
+        public bool CheckNow()
+        {
+            return Begin(true);
+        }
+
+        // Says the state again without a check, for a setting or a policy that changed.
+        public void Refresh()
+        {
+            if (inFlight) return;
+            VersionCardState s = Gate(false);
+            if (s == VersionCardState.Off && Last != null && Last.Error == null) State = Answer(Last);
+            else if (s != VersionCardState.NotChecked) State = s;
+            else if (State == VersionCardState.Quiet || State == VersionCardState.Managed || State == VersionCardState.Off) State = Last == null ? VersionCardState.NotChecked : Answer(Last);
+            Raise();
+        }
+
+        // What stops a check now, or NotChecked when it may run.
+        VersionCardState Gate(bool manual)
+        {
+            if (!string.IsNullOrEmpty(host.Quiet)) return VersionCardState.Quiet;
+            if (host.PolicyOff) return VersionCardState.Managed;
+            if (!manual && !host.CheckOn) return VersionCardState.Off;
+            return VersionCardState.NotChecked;
+        }
+
+        bool Begin(bool manual)
+        {
+            if (inFlight) return false;
+            VersionCardState g = Gate(manual);
+            if (g != VersionCardState.NotChecked)
+            {
+                // With the setting turned off later, the answer of the last check stays on the card.
+                State = g == VersionCardState.Off && Last != null && Last.Error == null ? Answer(Last) : g;
+                Raise();
+                return false;
+            }
+            inFlight = true;
+            started = UtcNow();
+            State = VersionCardState.Checking;
+            int gen = ++generation;
+            Raise();
+            bool called = false;
+            try
+            {
+                host.CheckNow(delegate (VersionCheck r)
+                {
+                    Post(delegate
+                    {
+                        if (called || gen != generation) return;
+                        called = true;
+                        Done(r);
+                    });
+                });
+            }
+            catch (Exception ex)
+            {
+                VersionCheck r = new VersionCheck();
+                r.Error = ex.Message;
+                if (!called) { called = true; Done(r); }
+            }
+            return true;
+        }
+
+        void Done(VersionCheck r)
+        {
+            inFlight = false;
+            if (r == null) { r = new VersionCheck(); r.Error = "GitHub could not be reached."; }
+            // A check that failed keeps the news of an earlier one: a newer version stays offered.
+            if (r.Error != null && Last != null && Last.Error == null && Last.Newer)
+            {
+                State = VersionCardState.Available;
+                Raise();
+                return;
+            }
+            Last = r;
+            State = Answer(r);
+            Raise();
+        }
+
+        static VersionCardState Answer(VersionCheck r)
+        {
+            if (r.Error != null) return VersionCardState.Failed;
+            return r.Newer ? VersionCardState.Available : VersionCardState.UpToDate;
+        }
+
+        // Update: only for a newer version, only when installs are allowed, and the release is looked at again first.
+        public bool Install()
+        {
+            if (State != VersionCardState.Available || Last == null || host.InstallOff || inFlight) return false;
+            if (!string.IsNullOrEmpty(host.Quiet) || host.PolicyOff) return false;
+            VersionCheck shown = Last;
+            inFlight = true;
+            State = VersionCardState.Resolving;
+            int gen = ++generation;
+            Raise();
+            bool called = false;
+            Action<VersionCheck> resolved = delegate (VersionCheck r)
+            {
+                Post(delegate
+                {
+                    if (called || gen != generation) return;
+                    called = true;
+                    inFlight = false;
+                    if (r != null && r.Error == null) { Last = r; State = Answer(r); }
+                    else State = VersionCardState.Available;
+                    Raise();
+                });
+            };
+            try { host.Install(shown, resolved); }
+            catch (Exception) { resolved(null); }
+            return true;
+        }
+
+        // The host learned of a check it ran itself (Settings > Updates): the card shows the same answer.
+        public void Learned(VersionCheck r)
+        {
+            if (r == null || inFlight) return;
+            if (r.Error != null && Last != null && Last.Error == null && Last.Newer) return;
+            Last = r;
+            State = Answer(r);
+            Raise();
+        }
+
+        public void Press(VersionCardAction a)
+        {
+            switch (a)
+            {
+                case VersionCardAction.Update: Install(); break;
+                case VersionCardAction.WhatsNew: host.WhatsNew(); break;
+                case VersionCardAction.CheckAgain:
+                case VersionCardAction.CheckNow: CheckNow(); break;
+            }
+        }
+
+        void Raise()
+        {
+            Action c = Changed;
+            if (c != null) c();
+        }
+
+        public VersionCardView View()
+        {
+            return Describe(State, Last, host);
+        }
+
+        // "Installed: 3.0.3 (MSI), 23 November 2026".
+        public static string InstalledText(string version, bool msi, string buildDate)
+        {
+            string s = "Installed: " + (version ?? "") + " (" + (msi ? "MSI" : "exe") + ")";
+            if (!string.IsNullOrEmpty(buildDate)) s += ", " + buildDate;
             return s;
         }
 
-        // Both lines, one under the other.
-        public string Text(DateTime nowLocal)
+        // "08:41" in local time.
+        public static string ClockText(DateTime utc)
         {
-            string status = StatusLine(nowLocal);
-            return status.Length == 0 ? FirstLine() : FirstLine() + "\n" + status;
+            DateTime local = utc.Kind == DateTimeKind.Local ? utc : DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime();
+            return local.ToString("HH:mm", CultureInfo.InvariantCulture);
         }
 
-        public List<CardButton> Buttons()
+        static string Plain(string s)
         {
-            List<CardButton> l = new List<CardButton>();
-            switch (State)
+            return (s ?? "").Trim().TrimEnd('.');
+        }
+
+        public static VersionCardView Describe(VersionCardState state, VersionCheck last, IVersionHost host)
+        {
+            VersionCardView v = new VersionCardView();
+            v.State = state;
+            v.Installed = InstalledText(host.Version, host.IsMsi, host.BuildDate);
+            v.CheckNowEnabled = state != VersionCardState.Managed && state != VersionCardState.Quiet && state != VersionCardState.Checking && state != VersionCardState.Resolving;
+            switch (state)
             {
-                case CardState.Gated: break;
-                case CardState.Available:
-                    l.Add(CanInstall ? CardButton.Install : CardButton.ReleasePage);
-                    l.Add(CardButton.WhatsNew);
+                case VersionCardState.Checking:
+                    v.Status = "Checking for updates\u2026";
+                    v.Busy = true;
                     break;
-                case CardState.CouldNotCheck: l.Add(CardButton.Retry); break;
-                case CardState.TurnedOff:
-                    if (!ByPolicy) l.Add(CardButton.CheckNow);
+                case VersionCardState.Resolving:
+                    v.Status = "Looking at " + (last != null ? last.Latest : "the release") + " again\u2026";
+                    v.Busy = true;
+                    v.Tone = 2;
                     break;
-                default: l.Add(CardButton.CheckNow); break;
+                case VersionCardState.UpToDate:
+                    v.Status = "Up to date, checked at " + ClockText(last != null && last.CheckedUtc != default(DateTime) ? last.CheckedUtc : DateTime.UtcNow);
+                    v.Tone = 1;
+                    break;
+                case VersionCardState.Available:
+                    v.Status = (last != null ? last.Latest : "A new version") + " is ready";
+                    v.Tone = 2;
+                    if (host.InstallOff)
+                    {
+                        v.Detail = "Updates are managed by your organization.";
+                        v.Actions = new VersionCardAction[] { VersionCardAction.WhatsNew, VersionCardAction.CheckNow };
+                    }
+                    else v.Actions = new VersionCardAction[] { VersionCardAction.Update, VersionCardAction.WhatsNew, VersionCardAction.CheckNow };
+                    return v;
+                case VersionCardState.Failed:
+                    string err = last != null ? Plain(last.Error) : "";
+                    v.Status = err.Length == 0 || err.IndexOf("reached", StringComparison.OrdinalIgnoreCase) >= 0 ? "GitHub could not be reached" : err;
+                    v.Tone = 3;
+                    v.Actions = new VersionCardAction[] { VersionCardAction.CheckAgain };
+                    return v;
+                case VersionCardState.Off:
+                    v.Status = "Update check is off";
+                    v.Detail = "Turn on Check for updates in Settings, or press Check now.";
+                    break;
+                case VersionCardState.Managed:
+                    v.Status = "Updates are managed by your organization";
+                    break;
+                case VersionCardState.Quiet:
+                    v.Status = Plain(host.Quiet).Length > 0 ? Plain(host.Quiet) : "No update check here";
+                    break;
+                default:
+                    v.Status = "Not checked yet";
+                    break;
             }
-            return l;
-        }
-
-        public static string Label(CardButton b)
-        {
-            switch (b)
-            {
-                case CardButton.Install: return "Install";
-                case CardButton.WhatsNew: return "What's new";
-                case CardButton.ReleasePage: return "Release page";
-                case CardButton.Retry: return "Retry";
-                default: return "Check now";
-            }
-        }
-
-        // The card for a check that ended, or for a check that is not made. block is why PxeVice does not ask now (None when it does).
-        public static VersionCard Make(string version, string buildDate, bool msi, UpdateBlock block, UpdateInfo r, bool canInstall)
-        {
-            VersionCard c = new VersionCard();
-            c.Version = version;
-            c.BuildDate = buildDate;
-            c.Msi = msi;
-            if (block == UpdateBlock.Gate) c.State = CardState.Gated;
-            else if (block != UpdateBlock.None) { c.State = CardState.TurnedOff; c.ByPolicy = block == UpdateBlock.Policy; }
-            else if (r == null) c.State = CardState.Checking;
-            else
-            {
-                if (r.CheckedUtc != default(DateTime)) c.CheckedLocal = r.CheckedUtc.ToLocalTime();
-                if (r.Error != null)
-                {
-                    c.State = CardState.CouldNotCheck;
-                    c.Reason = r.Error == "GitHub could not be reached." ? null : r.Error.TrimEnd('.');
-                }
-                else if (r.Newer) { c.State = CardState.Available; c.Available = r.Latest; c.CanInstall = canInstall; }
-                else c.State = CardState.UpToDate;
-            }
-            return c;
+            v.Actions = new VersionCardAction[] { VersionCardAction.CheckNow };
+            return v;
         }
     }
 }
