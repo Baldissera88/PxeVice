@@ -8,33 +8,43 @@ Wishes are welcome: [Discussions](https://github.com/Baldissera88/PxeVice/discus
 
 The first four change a production site or need a certificate, so they wait for a lab to test them on.
 
-## 1. Add a machine to a collection
+## 1. Version and update status on the start page
+
+The start page shows which version is installed and whether it is the newest one, in the same place and with the same words in every Vice app: LogVice, TrackVice, PolicyVice, PxeVice, NotifyVice and PackVice.
+
+- **A version card on the start page** (Home, and the Overview in the classic layout): the installed version, whether it is the MSI or the exe, and the update state in one line: *Checking for updates*, *Up to date, checked at 08:41*, *3.1.0 is available* with **Install** and **What's new**, *Could not check* (offline, with **Retry**), or *Update check turned off* (in Settings or by policy).
+- **The check starts the moment the app opens**, not after a delay, and the card shows the answer as soon as it comes. While the app is open it still checks every 6 hours. It sends nothing but the request for the latest release.
+- **Check now** on the card.
+- **One shared card**: the same code and texts in every app, so a fix in one reaches the others.
+- It respects `DisableUpdateCheck` and `DisableUpdateInstall`, and stays quiet on the command line, in screenshot and demo runs, as SYSTEM, in Windows PE and during setup, as the update check does today.
+
+## 2. Add a machine to a collection
 
 When the PXE check says that no task sequence is deployed to the machine, the fix is often to put it in a collection that has one.
 
 - From that finding, **Add to collection**: choose a collection that has a task sequence deployed, see what it will add, and add the machine as a direct member. It asks first, shows the change and is in the activity log.
 - Only collections the account can change are offered, and only direct membership is used.
 
-## 2. Reset from a list
+## 3. Reset from a list
 
 A lab of 30 PCs that is re-imaged every term: paste the names or MAC addresses, check what PxeVice found for each, and reset them in one go, within the limit of `MaxMachinesPerReset`.
 
-## 3. Signed exe and MSI, and a signature check for updates
+## 4. Signed exe and MSI, and a signature check for updates
 
 Today SmartScreen says "Unknown publisher" on a downloaded PxeVice.msi, and AppLocker or WDAC need your own certificate.
 
 - Sign PxeVice.exe and PxeVice.msi in the GitHub workflow, with a timestamp.
 - The updater checks the signature of a downloaded file as well as its checksum and the build attestation.
 
-## 4. Restore flags from the file
+## 5. Restore flags from the file
 
 The file written before a deletion holds the `LastPXEAdvertisement` rows. Offer to put them back. Device records cannot be made again, so the file stays a record for those.
 
-## 5. Waiting window and active clients
+## 6. Waiting window and active clients
 
 - After a reset, say how long PxeVice waits for the next PXE boot, and when to give up.
 - Warn when a deleted device still has an active client, since it registers again.
 
-## 6. The same page in every Vice app
+## 7. The same page in every Vice app
 
 Move the Overview, Settings and Help code that PxeVice and TrackVice share into one place, so a fix in one reaches the others.
