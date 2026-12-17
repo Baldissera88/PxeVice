@@ -6,7 +6,8 @@ All versions of PxeVice, newest first.
 
 | Version | Highlights | Upgrade |
 |---|---|---|
-| **3.1.0** (latest) | A version card on the Overview: the installed version, MSI or exe, and whether it is the newest, checked when PxeVice opens | Run the MSI, or select Install when PxeVice says a new version is out. It replaces every earlier version |
+| **3.1.1** (latest) | The version card is now the same as in every Vice app: the Overview shows the installed version and the update state, and PxeVice checks for a new version every time it opens | Run the MSI, or select Update when PxeVice says a new version is out. It replaces every earlier version |
+| 3.1.0 | A version card on the Overview: the installed version, MSI or exe, and whether it is the newest, checked when PxeVice opens | Run the MSI, or select Install when PxeVice says a new version is out. It replaces every earlier version |
 | 3.0.0 | An optional new layout with a sidebar and a command palette (Ctrl+K), one update window that shows each step, What's new, a Watch window with notifications, a lost connection that keeps what was read, machines as CSV, keyboard and screen reader support, eight policies, and anonymous usage data that is off until you turn it on | Run the MSI, or select Install when PxeVice says a new version is out. It replaces every earlier version. The update to 3.0.0 still shows the 2.0 update window |
 | 2.0.0 | Overview, Back and Forward, Settings by subject, PXE health of the site, tickets, a file before a device is deleted, policies for administrators, boot keys for the user, and releases built by GitHub Actions | |
 | 0.8.0 | Help menu with Report a problem and Suggest a feature, and a narrow window that folds the buttons into More | |
@@ -25,6 +26,28 @@ All versions of PxeVice, newest first.
 | 0.1.0 | Machines, reset, PXE flags, Activity and the activity log | |
 
 ![PxeVice 3.0 in the new layout](docs/images/pxevice-new-overview.png)
+
+## PxeVice 3.1.1
+
+17 December 2026.
+
+| | |
+|---|---|
+| Product code | `{DE96CD45-4772-4E40-AEAA-29ADBC2B637B}` |
+| Upgrade code | `{BAC16563-96B0-438B-879E-8C73285C0DDC}` (unchanged) |
+| Files | `PxeVice.msi`, `PxeVice.exe`, `SHA256SUMS.txt` |
+
+PxeVice 3.1.1 makes the version card the same as in every Vice app. The start page, the Overview, shows the installed version and the update state, and the check runs every time PxeVice opens.
+
+### Changed
+
+- The version card at the top of the Overview is now the same card as in the other Vice tools: "Up to date, checked at 08:41", "3.2.0 is ready" with Update, What's new and Check now, "GitHub could not be reached" with Check again, "Update check is off" and "Updates are managed by your organization". The installed version, MSI or exe, and build date are on its second line.
+- PxeVice checks for a new version the moment it opens, also when the last check was a minute ago, and then every 6 hours. Only one check runs at a time.
+- Update on the card looks at the release again before it installs, so a release whose files were attached after it was published still installs. If a check fails, a newer version found earlier stays on the card.
+- With the policy DisableUpdateInstall the card shows the news without an Update button. In Windows PE, as SYSTEM, during setup or in a task sequence it says why PxeVice does not check.
+- The card is one tab stop; Left and Right move between its buttons, and screen readers read it as one sentence.
+- A release that is still being published is shown as ready, and Update says so when its files are not there yet.
+- --update uptodate, available, noinstall, checking, failed, off or managed draws that state of the card in a --shot picture (replaces --select update-available and the others).
 
 ## PxeVice 3.1.0
 

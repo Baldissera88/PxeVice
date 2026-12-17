@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 3.1.0" src="https://img.shields.io/badge/version-3.1.0-ff4fa3">
+  <img alt="Version 3.1.1" src="https://img.shields.io/badge/version-3.1.1-ff4fa3">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -31,14 +31,16 @@ It is one portable exe with an MSI for deployment, and a companion to [LogVice](
 
 ## What's new in 3.1
 
-The Overview has a **version card** at the top, in both layouts. It says which version is installed, whether it is the MSI or the exe and when it was built, and whether it is the newest. It is the same card as in the other Vice tools.
+PxeVice 3.1.1 makes the **version card** at the top of the Overview the same as in every Vice app, in both layouts. The start page shows the installed version, whether it is the MSI or the exe, the build date and the update state, and PxeVice checks for a new version every time it opens.
 
-<img src="docs/images/pxevice-version-card.png" width="760" alt="The version card on the Overview: Installed 3.1.0 (MSI), 17 December 2026, and 3.2.0 is ready with Update, What's new and Check now">
+<img src="docs/images/pxevice-version-card.png" width="760" alt="The version card on the Overview: Installed 3.1.1 (MSI), 17 December 2026, and 3.2.0 is ready with Update, What's new and Check now">
 
-- **Installed: 3.1.0 (MSI), 17 December 2026**, and under it one line: *Checking for updates…*, *Up to date, checked at 08:41*, *3.2.0 is available* with **Install** and **What's new**, *Could not check: GitHub could not be reached* with **Retry**, or *Update check turned off* in Settings or by your organization. **Check now** asks again.
-- **PxeVice checks when it opens**, not after a delay, and then every 6 hours. The same rules as before: no pre-releases, the setting and the policy `DisableUpdateCheck` are respected, and nothing is asked as SYSTEM, in Windows PE or during setup. See [Updates](#updates).
+- **One card, five states.** *Up to date, checked at 08:41*, *3.2.0 is ready* with **Update**, **What's new** and **Check now**, *GitHub could not be reached* with **Check again**, *Update check is off* and *Updates are managed by your organization*. With the policy `DisableUpdateInstall` the card shows the news without an Update button.
+- **PxeVice checks every time it opens**, also when the last check was a minute ago, and then every 6 hours. Only one check runs at a time. **Update** looks at the release again before it installs, and a newer version found earlier stays on the card when a check fails. As SYSTEM, in Windows PE, during setup or in a task sequence the card says why PxeVice does not check. See [Updates](#updates).
+- **Keyboard and screen readers.** The card is one tab stop, Left and Right move between its buttons, and a screen reader reads it as one sentence.
+- **Pictures.** `--update uptodate`, `available`, `noinstall`, `checking`, `failed`, `off` or `managed` draws a state of the card with `--shot`.
 
-The full list is in [CHANGELOG.md](CHANGELOG.md), and in PxeVice under **Help > What's new**.
+PxeVice 3.1.0 introduced the card on the Overview. The full list is in [CHANGELOG.md](CHANGELOG.md), and in PxeVice under **Help > What's new**.
 
 ## What's new in 3.0
 
@@ -181,8 +183,8 @@ The MSI installs per machine, needs no restart and upgrades any earlier version 
 | Setting | Value |
 |---|---|
 | Install command | `msiexec /i PxeVice.msi /qn` |
-| Uninstall command | `msiexec /x {566CA25F-7874-4B27-A2A9-ADC83D4512CD} /qn` |
-| Detection | MSI product code `{566CA25F-7874-4B27-A2A9-ADC83D4512CD}` (version 3.1.0) |
+| Uninstall command | `msiexec /x {DE96CD45-4772-4E40-AEAA-29ADBC2B637B} /qn` |
+| Detection | MSI product code `{DE96CD45-4772-4E40-AEAA-29ADBC2B637B}` (version 3.1.1) |
 | Upgrade code | `{BAC16563-96B0-438B-879E-8C73285C0DDC}` (the same for every version) |
 | Install context | System |
 
