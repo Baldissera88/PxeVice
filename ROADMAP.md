@@ -8,6 +8,15 @@ Wishes are welcome: [Discussions](https://github.com/Baldissera88/PxeVice/discus
 
 The first four change a production site or need a certificate, so they wait for a lab to test them on.
 
+## In the next release: version and updates on the Start page
+
+The same in every Vice tool: LogVice, TrackVice, PolicyVice, PxeVice, NotifyVice and PackVice.
+
+- **The installed version on the Start page.** A small card on the Start page, in both layouts, shows the version that is installed and its build date, for example "Installed: 3.1.0, 16 December 2026".
+- **A check when PxeVice opens.** PxeVice asks GitHub for the latest release as soon as it opens, and the card shows the answer: "Checking for updates…", "Up to date", "3.2.0 is ready" with **Update** and **What's new**, "GitHub could not be reached" with **Check again**, or "The update check is turned off by your organization".
+- **The same rules as today.** Only published releases, no pre-releases. The setting and the policy `DisableUpdateCheck` still turn the check off, and the check every 6 hours while PxeVice is open stays. Nothing about you or the PC is sent.
+- **One shared part.** The card is made once and used in all the Vice tools, so it looks and works the same everywhere.
+
 ## Next release: version on the start page, and a check for updates at every start
 
 The same in every Vice app (TrackVice, LogVice, PolicyVice, PxeVice, NotifyVice, DiagVice, and PackVice and PatchVice when they ship):
