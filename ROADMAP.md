@@ -8,15 +8,14 @@ Wishes are welcome: [Discussions](https://github.com/Baldissera88/PxeVice/discus
 
 The first four change a production site or need a certificate, so they wait for a lab to test them on.
 
-## In the next release: version and updates on the Start page
+## In the next release: version and update status on the Start page
 
-The same in every Vice tool: LogVice, TrackVice, PolicyVice, PxeVice, NotifyVice and PackVice. One shared part, so it looks, reads and works the same everywhere, and a fix in one tool reaches the others.
+The Start page shows which version is installed and whether it is the newest one, in the same place and with the same words in every Vice tool: LogVice, TrackVice, PolicyVice, PxeVice, NotifyVice and PackVice.
 
-- **The installed version on the Start page.** A small card at the top of the Start page (Home or Overview, in both layouts) shows the installed version, its build date and whether it is the MSI or the exe, for example "Installed: 3.1.0 (MSI), 16 December 2026".
-- **A check every time PxeVice opens.** PxeVice asks GitHub for the latest release right after the window is shown, in the background so the start is not slower, and also when an earlier check was recent. While PxeVice is open it still checks every 6 hours.
-- **The answer on the card, in plain words:** "Checking for updates…", "Up to date, checked at 08:41", "3.2.0 is ready" with **Update** and **What's new**, "GitHub could not be reached" with **Check again**, or "Updates are managed by your organization". **Check now** is always on the card.
-- **Update looks again on click**, so a release whose files were attached after it was published still installs.
-- **The same rules as today.** Only published releases, no pre-releases or drafts. The setting **Check for updates** and the policies `DisableUpdateCheck` and `DisableUpdateInstall` stay in charge. Nothing about you or the PC is sent, only the request for the latest release. No check on the command line, in demo and screenshot runs, as SYSTEM, in Windows PE, during Windows setup or in a task sequence.
+- **A version card on the Start page**, in both layouts: the installed version and its build date, whether it is the MSI or the exe, and the update state in one line: *Checking for updates…*, *Up to date, checked at 08:41*, *3.1.0 is available* with **Install** and **What's new**, *Could not check* with **Retry** when GitHub cannot be reached, or *Update check turned off* (in Settings or by your organization's policy).
+- **A check the moment PxeVice opens**, not after a delay. The card shows the answer as soon as it comes, and **Check now** on the card checks again. While PxeVice is open it still checks every 6 hours.
+- **The same rules as today.** Only published releases are offered, never pre-releases. The setting and the policy `DisableUpdateCheck` are respected, and the check stays quiet on the command line, in screenshot and demo runs, as SYSTEM, in Windows PE and during setup. Nothing but the request for the latest release is sent.
+- **One shared card.** The card is made once and used in every Vice tool, so it looks and works the same everywhere, and a fix in one reaches the others.
 
 ## 1. Add a machine to a collection
 
