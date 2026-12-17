@@ -11,6 +11,8 @@ namespace PxeVice
     public sealed class StartOptions
     {
         public string Shot, Page, Select;
+        // --update: the state of the version card in a picture (VersionHost.ShotStates), or null for up to date.
+        public string UpdateState;
         // --layout: "new" or "classic" for this run, or null.
         public string Layout;
         // --fold: start with the sidebar folded. --watch: start with the Watch window. --offline: show the lost connection bar (demo and shots).
@@ -152,6 +154,7 @@ namespace PxeVice
                     else if (low == "--page" && i + 1 < args.Length) Start.Page = args[++i];
                     else if (low == "--select" && i + 1 < args.Length) Start.Select = args[++i];
                     else if (low == "--layout" && i + 1 < args.Length) Start.Layout = args[++i];
+                    else if (low == VersionHost.StateArg && i + 1 < args.Length) Start.UpdateState = args[++i].ToLowerInvariant();
                     else if (low == "--fold") Start.Fold = true;
                     else if (low == "--watch") Start.Watch = true;
                     else if (low == "--offline") Start.Offline = true;

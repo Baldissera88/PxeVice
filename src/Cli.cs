@@ -71,7 +71,7 @@ namespace PxeVice
             new string[] { "--fold", "With the new layout: start with the sidebar folded" },
             new string[] { "--watch", "Open the window with the Watch window" },
             new string[] { "--theme <name>", "Use that theme for this run only (system, light, dark, vice, terminal, amber, synthwave)" },
-            new string[] { "--shot <file>", "Save a picture of the window and close. With --page <name>, --size <W>x<H>, --select <machine> and --offline. With the Overview, --select update-available, could-not-check, turned-off, turned-off-policy or checking draws that state of the version card. In the classic layout --tab <n> (0 to 4) picks the tab. --page overview, machines, boots, flags and activity need --layout new. Other pages: health, settings, palette, update, updatenotes, whatsnew, watch, usage, usage-ask, shortcuts, commandline, about" },
+            new string[] { "--shot <file>", "Save a picture of the window and close. With --page <name>, --size <W>x<H>, --select <machine> and --offline. --update uptodate (the default), available, noinstall, checking, failed, off or managed draws that state of the version card on the Overview. In the classic layout --tab <n> (0 to 4) picks the tab. --page overview, machines, boots, flags and activity need --layout new. Other pages: health, settings, palette, update, updatenotes, whatsnew, watch, usage, usage-ask, shortcuts, commandline, about" },
         };
 
         public static void Usage()

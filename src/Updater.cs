@@ -19,6 +19,8 @@ namespace PxeVice
         public bool Newer;
         public bool Prerelease;
         public string Error;
+        // True for a newer release whose files are not attached yet (Error says so; Newer is false until they are).
+        public bool Publishing;
         public string MsiUrl;
         public string ExeUrl;
         public string SumsUrl;
@@ -185,17 +187,6 @@ namespace PxeVice
             }
         }
 
-        // What stops the check now, for the version card: the policy, the setting or the device (demo, SYSTEM, Windows PE, setup).
-        public static UpdateBlock CheckBlockKind
-        {
-            get
-            {
-                if (Policy(PolicyCheck)) return UpdateBlock.Policy;
-                if (GetPref("UpdateCheck") == "0") return UpdateBlock.Setting;
-                return Gated(CheckGate) != null ? UpdateBlock.Gate : UpdateBlock.None;
-            }
-        }
-
         // Null when PxeVice may install an update, otherwise why not.
         public static string InstallBlocked
         {
@@ -269,6 +260,7 @@ namespace PxeVice
         {
             if (r == null || !r.Newer || r.SumsUrl != null || r.MsiDigest != null || r.ExeDigest != null) return false;
             r.Newer = false;
+            r.Publishing = true;
             r.Error = "PxeVice " + r.Latest + " is being published. Its files are added a few minutes after the release; check again then.";
             return true;
         }

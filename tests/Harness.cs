@@ -42,7 +42,8 @@ namespace PxeVice.Tests
             SettingsTests30.Run();
             OpsTests.Run();
             GateTests.Run();
-            VersionCardTests.Run();
+            Vice.Shared.Tests.VersionCardTests.Run(T.Check);
+            VersionHostTests.Run();
             try { System.IO.Directory.Delete(ResetBackup.FolderOverride, true); } catch (Exception) { }
             Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed");
             return T.Failed == 0 ? 0 : 1;

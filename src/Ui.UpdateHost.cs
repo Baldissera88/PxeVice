@@ -14,46 +14,13 @@ namespace PxeVice
         // Set by the main window: asks and installs, after the window that asked has closed. Settings uses it.
         public static Action<UpdateInfo> Install;
 
-        // The version card as it is now, for the Overview and for Settings. Set by the main window. CardChanged tells Settings.
-        public static VersionCard Card;
+        // The model of the version card, for Settings. Set by the main window; CardChanged tells Settings when it changed.
+        public static Vice.Shared.VersionCardModel Model;
         public static Action CardChanged;
         // Set by the main window: asks GitHub and shows the answer on the card. Settings uses it.
         public static Action CheckNow;
-
-        // The card for a check that ended (or null for one that is not made yet) on this PC.
-        public static VersionCard CardFor(UpdateInfo r)
-        {
-            bool msi = Updater.IsInstalled(Program.Location);
-            return VersionCard.Make(Cli.Version, Program.BuildDate, msi, Updater.CheckBlockKind, r, r != null && r.Newer && Updater.CanInstall(r, msi));
-        }
-
-        // The card of --demo and of the pictures: no network, a made-up answer. --select picks it for a picture: checking,
-        // update-available, could-not-check, turned-off, turned-off-policy or gated. Anything else is up to date.
-        public static VersionCard DemoCard(string select, bool shot)
-        {
-            VersionCard c = new VersionCard();
-            c.Version = Cli.Version;
-            c.BuildDate = Program.BuildDate;
-            c.Msi = true;
-            c.CheckedLocal = shot ? DateTime.Today.AddHours(8).AddMinutes(41) : DateTime.Now.AddMinutes(-3);
-            switch ((select ?? "").ToLowerInvariant())
-            {
-                case "checking": c.State = CardState.Checking; c.CheckedLocal = null; break;
-                case "update-available": c.State = CardState.Available; c.Available = DemoVersion(); c.CanInstall = true; break;
-                case "could-not-check": c.State = CardState.CouldNotCheck; break;
-                case "turned-off": c.State = CardState.TurnedOff; break;
-                case "turned-off-policy": c.State = CardState.TurnedOff; c.ByPolicy = true; break;
-                case "gated": c.State = CardState.Gated; break;
-                default: c.State = CardState.UpToDate; break;
-            }
-            return c;
-        }
-
-        // True for a --select that names a state of the version card and not a machine.
-        public static bool IsCardState(string select)
-        {
-            return Array.IndexOf(new string[] { "checking", "update-available", "could-not-check", "turned-off", "turned-off-policy", "gated" }, (select ?? "").ToLowerInvariant()) >= 0;
-        }
+        // Set by the main window: Settings turned Check for updates on or off, so the card says it.
+        public static Action SettingChanged;
 
         public static void OpenRelease(string url)
         {
@@ -77,6 +44,16 @@ namespace PxeVice
         public static void ShowNotes(IWin32Window owner, Theme t)
         {
             using (NotesForm d = new NotesForm(t, "What's new in PxeVice", "What's new in PxeVice", "You have PxeVice " + Cli.Version + ". The newest version is first.", ReleaseNotes.Changelog))
+            {
+                if (owner == null) d.ShowDialog(); else d.ShowDialog(owner);
+            }
+        }
+
+        // What's new in the newer release, from the version card.
+        public static void ShowRelease(IWin32Window owner, Theme t, UpdateInfo r)
+        {
+            if (string.IsNullOrEmpty(r.Notes)) { OpenRelease(r.Url); return; }
+            using (NotesForm d = new NotesForm(t, "What's new in PxeVice " + r.Latest, "PxeVice " + r.Latest, "You have PxeVice " + Cli.Version + ". The release is on " + r.Url, r.Notes))
             {
                 if (owner == null) d.ShowDialog(); else d.ShowDialog(owner);
             }
@@ -155,7 +132,6 @@ namespace PxeVice
 
     public sealed partial class MainForm
     {
-        System.Windows.Forms.Timer updateTimer;
         bool installingUpdate;
         string offeredVersion;
         // Set by the worker before it closes the update window when the helper took over, so it is never read too early.
@@ -167,28 +143,15 @@ namespace PxeVice
             catch (InvalidOperationException) { }
         }
 
-        // Right after the window is shown (FirstCheckAfter is zero), then every 6 hours while PxeVice is open. Called when the window
-        // was shown, and not for --demo or --shot. The gates are set in the constructor, so Check for updates now is gated in the
-        // demo too. The question to GitHub and the reading of the device run on a worker thread, so the start is not slower.
+        // Right after the window is shown, then every 6 hours while PxeVice is open: the version card runs the checks and shows the
+        // answer. Called when the window was shown, and not for --demo or --shot. The gates are set in the constructor.
         void StartUpdateCheck()
         {
             Updater.CleanUp(Program.Location);
             UpdateHost.Install = delegate (UpdateInfo r) { UiLater(delegate { InstallUpdate(r, true); }); };
-            UpdateHost.CheckNow = delegate { CheckUpdatesNow(); };
             CheckInstalledVersion();
-            updateTimer = new System.Windows.Forms.Timer();
-            updateTimer.Interval = Math.Max(1, (int)Updater.FirstCheckAfter.TotalMilliseconds);
-            updateTimer.Tick += Safe.Wrap(delegate
-            {
-                updateTimer.Interval = (int)Updater.CheckEvery.TotalMilliseconds;
-                // The first check shows Checking on the card, the ones after it change the card only when they have an answer.
-                if (!installingUpdate) CheckForCard(!firstCheckDone, false, null);
-                firstCheckDone = true;
-            });
-            updateTimer.Start();
+            OpenVersionCard();
         }
-
-        bool firstCheckDone;
 
         // An install was started before this start: say so when it did not change the version.
         void CheckInstalledVersion()
@@ -229,94 +192,22 @@ namespace PxeVice
             Banner("PxeVice " + r.Latest + " is available. You have " + Cli.Version + ".", false, "Update");
         }
 
+        // Check for updates now, from the menu, the palette and Settings: the card asks and shows the answer.
         void CheckUpdatesNow()
         {
             string blocked = Updater.CheckBlocked;
             if (blocked != null) { Status(blocked); return; }
             Status("Asking GitHub\u2026");
-            CheckForCard(true, true, null);
+            manualAsked = true;
+            if (!VersionDriver.Model.CheckNow()) manualAsked = false;
         }
 
-        // Asks GitHub on a worker thread and shows the answer on the version card. showChecking: the card says Checking meanwhile.
-        // manual: the answer is said in the status bar too. then runs on the window's thread with the answer, when there is one.
-        void CheckForCard(bool showChecking, bool manual, Action<UpdateInfo> then)
-        {
-            ThreadPool.QueueUserWorkItem(delegate
-            {
-                try
-                {
-                    if (Updater.CheckBlockKind != UpdateBlock.None)
-                    {
-                        SetCard(UpdateHost.CardFor(null));
-                        return;
-                    }
-                    if (showChecking) SetCard(UpdateHost.CardFor(null));
-                    UpdateInfo r = Updater.Check();
-                    VersionCard done = UpdateHost.CardFor(r);
-                    UiLater(delegate
-                    {
-                        ShowCard(done);
-                        UpdateChecked(r, manual);
-                        if (then != null) then(r);
-                    });
-                }
-                catch (Exception ex) { UiLater(delegate { Safe.Say("The update check failed: " + ex.Message); }); }
-            });
-        }
-
-        void SetCard(VersionCard c)
-        {
-            UiLater(delegate { ShowCard(c); });
-        }
-
-        void ShowCard(VersionCard c)
-        {
-            UpdateHost.Card = c;
-            overview.ShowVersion(c, CardClicked);
-            if (UpdateHost.CardChanged != null) UpdateHost.CardChanged();
-        }
-
-        // A button of the version card.
-        void CardClicked(CardButton b)
-        {
-            switch (b)
-            {
-                case CardButton.Install: InstallFromCard(); break;
-                case CardButton.WhatsNew: ShowWhatsNew(); break;
-                case CardButton.ReleasePage:
-                    UpdateInfo last = Updater.Last;
-                    UpdateHost.OpenRelease(last != null && last.Newer ? last.Url : Updater.ReleasesUrl);
-                    break;
-                default: CheckUpdatesNow(); break;
-            }
-        }
-
-        // Install on the card looks at the release again first, so that a card that is hours old never installs an old answer.
-        void InstallFromCard()
-        {
-            string blocked = Updater.CheckBlocked;
-            if (blocked != null) { Status(blocked); return; }
-            Status("Asking GitHub\u2026");
-            CheckForCard(true, false, delegate (UpdateInfo r)
-            {
-                if (r.Error != null) Status(r.Error);
-                else if (!r.Newer) Status("PxeVice " + Cli.Version + " is up to date.");
-                else InstallUpdate(r, false);
-            });
-        }
-
-        // --demo and --shot: the card says a made-up answer, and nothing is asked. --select picks it for a picture.
-        void ShowDemoCard()
-        {
-            bool shot = Program.Start.Shot != null;
-            ShowCard(UpdateHost.DemoCard(shot ? Program.Start.Select : null, shot));
-        }
-
-        // The Update button of the banner.
+        // The Update button of the banner and the palette: the same as Update on the card, which looks at the release again.
         void ShowUpdate()
         {
             UpdateInfo r = Updater.Last;
             if (r == null || !r.Newer) return;
+            if (VersionDriver.Model.Install()) return;
             InstallUpdate(r, false);
         }
 

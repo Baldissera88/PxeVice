@@ -134,7 +134,6 @@ namespace PxeVice
                 Reload(false);
                 if (Prefs.GetBool("WatchOnStart", false)) SetWatch(true);
                 if (!demo && Program.Start.Shot == null) StartUpdateCheck();
-                else ShowDemoCard();
                 UsageCounter.Add("start");
                 if (demo) UsageCounter.Add("demo");
                 StartOps();
@@ -447,6 +446,7 @@ namespace PxeVice
             views[TabOverview] = overview;
             overview.Dock = DockStyle.Fill;
             themed.Add(overview);
+            overview.SetVersionCard(NewVersionCard());
             overview.LayoutClicked += Safe.Wrap(delegate { SetLayoutLater(!newLayout, true); });
             foreach (Control v in views)
             {
@@ -813,7 +813,7 @@ namespace PxeVice
             bool shellPage = newLayout && ShellPages.Is(o.Page);
             bool palettePage = o.Page == "palette";
             // --select picks a machine, except for the pages where it is a text or a subject.
-            bool pickMachine = o.Select != null && data != null && !palettePage && o.Page != "settings" && !UpdateHost.IsCardState(o.Select);
+            bool pickMachine = o.Select != null && data != null && !palettePage && o.Page != "settings";
             if (newLayout && o.Page == null && o.Tab >= 0) ShowShellPage(ShellPages.NewPageOf(o.Tab), null, true);
             else if (!newLayout && o.Tab >= 0) tabs.Selected = o.Tab;
             if (pickMachine)

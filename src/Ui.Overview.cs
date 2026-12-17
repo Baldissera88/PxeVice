@@ -59,8 +59,9 @@ namespace PxeVice
             foreach (Control c in items)
             {
                 IMeasured m = c as IMeasured;
+                Vice.Shared.VersionCard vc = c as Vice.Shared.VersionCard;
                 int cw = first ? Math.Max(Dpi.S(120), w - FirstItemRoom) : w;
-                int h = m != null ? m.Measure(cw) : c.Height;
+                int h = m != null ? m.Measure(cw) : vc != null ? vc.Measure(cw) : c.Height;
                 if (c is SectionTitle && y > Dpi.S(8)) y += Dpi.S(10);
                 c.SetBounds(0, y, cw, h);
                 if (first) PlaceBesideFirst(w, y, h);
@@ -116,55 +117,26 @@ namespace PxeVice
 
         public bool LayoutButtonVisible { get { return bLayout.Visible; } }
 
-        VersionCard card;
-        Action<CardButton> cardClick;
-        SettingRow cardRow;
+        Vice.Shared.VersionCard card;
 
-        // The version card at the top of the page. Called when the state changes: the card is made again in its place, and the
-        // rest of the page stays as it is.
-        public void ShowVersion(VersionCard c, Action<CardButton> click)
+        // The version card at the top of the page, set once by the window. It lives longer than Fill, which makes the rest again.
+        public void SetVersionCard(Vice.Shared.VersionCard c)
         {
+            if (card != null || c == null) return;
             card = c;
-            cardClick = click;
-            if (items.Count == 0) return;
-            if (cardRow != null)
-            {
-                items.Remove(cardRow);
-                col.Controls.Remove(cardRow);
-                cardRow.Dispose();
-            }
-            cardRow = BuildCard();
-            if (cardRow == null) { Relayout(); return; }
-            items.Insert(0, cardRow);
-            col.Controls.Add(cardRow);
-            if (theme != null) cardRow.ApplyTheme(theme);
+            card.Relayout += delegate { Relayout(); };
+            if (items.Count > 0) { items.Insert(0, card); col.Controls.Add(card); }
             Relayout();
         }
 
-        // The card shown now, or null.
-        public VersionCard Card { get { return card; } }
-
-        SettingRow BuildCard()
-        {
-            if (card == null) return null;
-            List<Control> bs = new List<Control>();
-            foreach (CardButton b in card.Buttons())
-            {
-                CardButton which = b;
-                FlatButton f = Small(VersionCard.Label(b), delegate { if (cardClick != null) cardClick(which); });
-                f.Primary = b == CardButton.Install;
-                f.Enabled = card.State != CardState.Checking;
-                bs.Add(f);
-            }
-            string glyph = card.State == CardState.UpToDate ? Glyphs3.Accept : card.State == CardState.CouldNotCheck ? Glyphs3.Warning : card.State == CardState.Available ? Glyphs3.Play : Glyphs.Info;
-            string status = card.StatusLine(DateTime.Now);
-            return new SettingRow(glyph, card.FirstLine(), status.Length == 0 ? null : status, bs.Count == 0 ? null : new ButtonStrip(bs.ToArray()));
-        }
+        // The card, or null.
+        public Vice.Shared.VersionCard Card { get { return card; } }
 
         public override void ApplyTheme(Theme t)
         {
             base.ApplyTheme(t);
             bLayout.ApplyTheme(t);
+            if (card != null) card.Invalidate();
         }
 
         protected override int FirstItemRoom
@@ -182,9 +154,9 @@ namespace PxeVice
         // Shows the page again. showMachine opens a machine by its key.
         public void Fill(OverviewData o, List<RecentMachine> recent, bool connected, Action<string> showMachine, Action<string> showFilter, Action health, Action settings, Action help)
         {
+            if (card != null) { items.Remove(card); col.Controls.Remove(card); }
             Clear();
-            cardRow = BuildCard();
-            if (cardRow != null) Add(cardRow);
+            if (card != null) Add(card);
             if (!connected)
             {
                 Add(new SettingRow(Glyphs3.Server, "Connect to a site", "PxeVice has not read a site yet. Check the site server under Site in Settings, or press Refresh.", new ButtonStrip(Small("Settings", settings))));

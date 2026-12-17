@@ -10,14 +10,18 @@ namespace PxeVice
         {
             Toggle checkUpdates = new Toggle();
             checkUpdates.On = Updater.CheckOn;
-            checkUpdates.Changed += Safe.Wrap(delegate { Updater.CheckOn = checkUpdates.On; });
+            checkUpdates.Changed += Safe.Wrap(delegate
+            {
+                Updater.CheckOn = checkUpdates.On;
+                if (UpdateHost.SettingChanged != null) UpdateHost.SettingChanged();
+            });
             Toggle installUpdates = new Toggle();
             installUpdates.On = Updater.InstallOn;
             installUpdates.Changed += Safe.Wrap(delegate { Updater.InstallOn = installUpdates.On; });
             FlatButton bNow = SmallButton("Check now", delegate
             {
                 if (Updater.CheckBlocked != null) { checkRow.Desc = Updater.CheckBlocked; Relayout(); return; }
-                // The main window asks and shows the answer on its version card, and tells this row when it is there.
+                // The main window asks and shows the answer on the version card, and tells this row when it is there.
                 if (UpdateHost.CheckNow != null) { UpdateHost.CheckNow(); return; }
                 checkRow.Desc = "Asking GitHub\u2026";
                 Relayout();
