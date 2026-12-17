@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 3.0.0" src="https://img.shields.io/badge/version-3.0.0-ff4fa3">
+  <img alt="Version 3.1.0" src="https://img.shields.io/badge/version-3.1.0-ff4fa3">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -27,7 +27,18 @@ It is one portable exe with an MSI for deployment, and a companion to [LogVice](
 
 **[Download the latest release](https://github.com/Baldissera88/PxeVice/releases/latest)**: `PxeVice.msi` or the portable `PxeVice.exe`. It needs .NET Framework 4.5 or later, which Windows 10 and 11 have. The files are not code signed, so SmartScreen warns on the first start. Each release has `SHA256SUMS.txt` with the hash of every file.
 
-**On this page:** [What's new in 3.0](#whats-new-in-30) · [Features](#features) · [The two layouts](#the-two-layouts) · [Download](#download) · [Deploy](#deploy-with-intune-or-configmgr) · [Reset](#reset) · [Watch](#watch) · [Updates](#updates) · [Keyboard](#keyboard) · [Settings](#settings) · [Privacy](#privacy-and-safety) · [More documentation](#more-documentation)
+**On this page:** [What's new in 3.1](#whats-new-in-31) · [Features](#features) · [The two layouts](#the-two-layouts) · [Download](#download) · [Deploy](#deploy-with-intune-or-configmgr) · [Reset](#reset) · [Watch](#watch) · [Updates](#updates) · [Keyboard](#keyboard) · [Settings](#settings) · [Privacy](#privacy-and-safety) · [More documentation](#more-documentation)
+
+## What's new in 3.1
+
+The Overview has a **version card** at the top, in both layouts. It says which version is installed, whether it is the MSI or the exe and when it was built, and whether it is the newest.
+
+<img src="docs/images/pxevice-version-card.png" width="760" alt="The version card on the Overview: Installed 3.1.0 (MSI), 17 December 2026, and 3.2.0 is available with Install and What's new">
+
+- **Installed: 3.1.0 (MSI), 17 December 2026**, and under it one line: *Checking for updates…*, *Up to date, checked at 08:41*, *3.2.0 is available* with **Install** and **What's new**, *Could not check: GitHub could not be reached* with **Retry**, or *Update check turned off* in Settings or by your organization. **Check now** asks again.
+- **PxeVice checks when it opens**, not after a delay, and then every 6 hours. The same rules as before: no pre-releases, the setting and the policy `DisableUpdateCheck` are respected, and nothing is asked as SYSTEM, in Windows PE or during setup. See [Updates](#updates).
+
+The full list is in [CHANGELOG.md](CHANGELOG.md), and in PxeVice under **Help > What's new**.
 
 ## What's new in 3.0
 
@@ -63,7 +74,7 @@ The full list is in [CHANGELOG.md](CHANGELOG.md), and in PxeVice under **Help > 
 - **Tell the user how to boot.** **Copy for the user** writes a short message with the boot key for Dell, HP, Lenovo, Surface, Hyper-V or VMware.
 - **Service account.** Connect to the site with a service account over the network, like `runas /netonly`, while you stay yourself on the PC. The log says both.
 - **Reports and a command line.** An HTML report for the ticket, **Copy for the ticket**, and `/check`, `/reset`, `/health` and more for scripts.
-- **Updates you can verify.** 8 seconds after it opens, and then every 6 hours, PxeVice asks GitHub for the latest release. **Install** checks the download against the release checksums, twice, and shows each step in one window. Turn it off for everyone with a policy.
+- **Updates you can verify.** When it opens, and then every 6 hours, PxeVice asks GitHub for the latest release. **Install** checks the download against the release checksums, twice, and shows each step in one window. Turn it off for everyone with a policy.
 - **A Watch window.** A small window on top with the newest PXE boots, and a notification when one is not serviced or when a machine you reset boots again.
 - **Keeps working without a network.** The last data stays on screen, and PxeVice reads again when the network is back.
 - **Two layouts and a command palette.** The classic tabs, or an optional sidebar, and Ctrl+K to find anything by typing.
@@ -170,8 +181,8 @@ The MSI installs per machine, needs no restart and upgrades any earlier version 
 | Setting | Value |
 |---|---|
 | Install command | `msiexec /i PxeVice.msi /qn` |
-| Uninstall command | `msiexec /x {A81044A1-7B98-4E85-8CF8-D2BB983C3CD6} /qn` |
-| Detection | MSI product code `{A81044A1-7B98-4E85-8CF8-D2BB983C3CD6}` (version 3.0.0) |
+| Uninstall command | `msiexec /x {566CA25F-7874-4B27-A2A9-ADC83D4512CD} /qn` |
+| Detection | MSI product code `{566CA25F-7874-4B27-A2A9-ADC83D4512CD}` (version 3.1.0) |
 | Upgrade code | `{BAC16563-96B0-438B-879E-8C73285C0DDC}` (the same for every version) |
 | Install context | System |
 
@@ -208,7 +219,7 @@ The template is revision 1.1 from 3.0.0. A setting that a policy fixes shows in 
 
 ## Overview
 
-The first tab. It says what the last day looked like (how many PXE boots came in, how many were served and how many were not), how many machines need a look, with the ones that were not serviced first and **Open** next to each, what is left behind most often, the machines you opened lately, and links to the PXE health and Help. The time it looks back follows **PXE boots from the last** in Settings.
+The first tab. At the top is the version card: the installed version, MSI or exe, the build date and the update state, with **Install** and **What's new** when there is a newer version. Then it says what the last day looked like (how many PXE boots came in, how many were served and how many were not), how many machines need a look, with the ones that were not serviced first and **Open** next to each, what is left behind most often, the machines you opened lately, and links to the PXE health and Help. The time it looks back follows **PXE boots from the last** in Settings.
 
 **Alt+Left** and **Alt+Right**, and the mouse's back and forward buttons, go between the tabs and machines you looked at, like a browser.
 
@@ -303,7 +314,7 @@ The service account is only used over the network. On the site server itself the
 
 ## Updates
 
-8 seconds after it opens, and then every 6 hours, PxeVice asks GitHub for the latest release and shows a banner when there is a newer one. Nothing about you or the site is sent: it is one request for the latest release of `Baldissera88/PxeVice`, like a browser would make. It does not check as SYSTEM, in Windows PE, during Windows setup or the Enrollment Status Page, or while a task sequence runs. `PxeVice.exe /checkupdate` asks from the command line, and is stopped in the same cases.
+PxeVice checks when it opens, and then every 6 hours, by asking GitHub for the latest release. The version card at the top of the Overview shows the answer, and a banner says so when there is a newer one. Nothing about you or the site is sent: it is one request for the latest release of `Baldissera88/PxeVice`, like a browser would make. It does not check as SYSTEM, in Windows PE, during Windows setup or the Enrollment Status Page, or while a task sequence runs. `PxeVice.exe /checkupdate` asks from the command line, and is stopped in the same cases.
 
 <p><img src="docs/images/pxevice-update.png" width="560" alt="The update window with the five steps and a bar"></p>
 
@@ -475,7 +486,7 @@ They are kept in `HKCU\Software\PxeVice`.
 
 ## Privacy and safety
 
-Reading, watching, the PXE check and reports change nothing. PxeVice talks to the SMS Provider, the site database and the PXE distribution points you name, to GitHub to ask for the latest release (8 seconds after it opens and then every 6 hours; turn it off in Settings > Updates or with a policy value), and, only if you turn it on, to the author's Azure Application Insights with [anonymous usage data](docs/PRIVACY.md#anonymous-usage-data). It talks to nothing else.
+Reading, watching, the PXE check and reports change nothing. PxeVice talks to the SMS Provider, the site database and the PXE distribution points you name, to GitHub to ask for the latest release (when it opens and then every 6 hours; turn it off in Settings > Updates or with a policy value), and, only if you turn it on, to the author's Azure Application Insights with [anonymous usage data](docs/PRIVACY.md#anonymous-usage-data). It talks to nothing else.
 
 **Usage data is off until you turn it on.** PxeVice asks once. When it is on, it sends once a day the version, the Windows build, the theme and layout, which features you used and how often, how many PXE points and saved sites you have as a range, and the type of a crash. It never sends the name of a machine, user, site or server, a MAC address, an SMBIOS GUID, a site code or a line of a log. **Settings > Data and privacy > What is sent** shows the next message exactly as it is sent, and the policy `DisableUsageData` turns it off for everyone. Details, and what PxeVice keeps on the PC, are in [docs/PRIVACY.md](docs/PRIVACY.md).
 

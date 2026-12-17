@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="A81044A1-7B98-4E85-8CF8-D2BB983C3CD6"
+  <Product Id="566CA25F-7874-4B27-A2A9-ADC83D4512CD"
            Name="PxeVice"
            Language="1033"
            Codepage="1252"
-           Version="3.0.0"
+           Version="3.1.0"
            Manufacturer="Daniel L. Baldissera"
            UpgradeCode="BAC16563-96B0-438B-879E-8C73285C0DDC">
 
@@ -43,7 +43,7 @@
         <Directory Id="INSTALLDIR" Name="PxeVice">
 
           <Component Id="PxeViceExe" Guid="A1E755FC-2AFD-4F72-8543-6912377F9DAC" Win64="yes">
-            <File Id="PxeViceExe" Name="PxeVice.exe" Source="PxeVice.exe" KeyPath="yes" DefaultVersion="3.0.0.0">
+            <File Id="PxeViceExe" Name="PxeVice.exe" Source="PxeVice.exe" KeyPath="yes" DefaultVersion="3.1.0.0">
               <Shortcut Id="StartMenuShortcut"
                         Directory="ProgramMenuFolder"
                         Name="PxeVice"

@@ -6,7 +6,8 @@ All versions of PxeVice, newest first.
 
 | Version | Highlights | Upgrade |
 |---|---|---|
-| **3.0.0** (latest) | An optional new layout with a sidebar and a command palette (Ctrl+K), one update window that shows each step, What's new, a Watch window with notifications, a lost connection that keeps what was read, machines as CSV, keyboard and screen reader support, eight policies, and anonymous usage data that is off until you turn it on | Run the MSI, or select Install when PxeVice says a new version is out. It replaces every earlier version. The update to 3.0.0 still shows the 2.0 update window |
+| **3.1.0** (latest) | A version card on the Overview: the installed version, MSI or exe, and whether it is the newest, checked when PxeVice opens | Run the MSI, or select Install when PxeVice says a new version is out. It replaces every earlier version |
+| 3.0.0 | An optional new layout with a sidebar and a command palette (Ctrl+K), one update window that shows each step, What's new, a Watch window with notifications, a lost connection that keeps what was read, machines as CSV, keyboard and screen reader support, eight policies, and anonymous usage data that is off until you turn it on | Run the MSI, or select Install when PxeVice says a new version is out. It replaces every earlier version. The update to 3.0.0 still shows the 2.0 update window |
 | 2.0.0 | Overview, Back and Forward, Settings by subject, PXE health of the site, tickets, a file before a device is deleted, policies for administrators, boot keys for the user, and releases built by GitHub Actions | |
 | 0.8.0 | Help menu with Report a problem and Suggest a feature, and a narrow window that folds the buttons into More | |
 | 0.7.0 | The top of every check answers in plain words: will it get an installation, why not, who can fix it | |
@@ -24,6 +25,32 @@ All versions of PxeVice, newest first.
 | 0.1.0 | Machines, reset, PXE flags, Activity and the activity log | |
 
 ![PxeVice 3.0 in the new layout](docs/images/pxevice-new-overview.png)
+
+## PxeVice 3.1.0
+
+17 December 2026.
+
+| | |
+|---|---|
+| Product code | `{566CA25F-7874-4B27-A2A9-ADC83D4512CD}` |
+| Upgrade code | `{BAC16563-96B0-438B-879E-8C73285C0DDC}` (unchanged) |
+| Files | `PxeVice.msi`, `PxeVice.exe`, `SHA256SUMS.txt` |
+
+PxeVice 3.1.0 shows which version is installed, and whether it is the newest, at the top of the Overview, with the same words as the other Vice tools.
+
+### Version and update status on the Overview
+
+- **A version card at the top of the Overview**, in the classic and the new layout: **Installed: 3.1.0 (MSI), 17 December 2026** (the version, whether it is the MSI or the exe, and the build date) and the state of the update in one line: *Checking for updates…*, *Up to date, checked at 08:41*, *3.2.0 is available* with **Install** and **What's new**, *Could not check: GitHub could not be reached* with **Retry**, *Update check turned off in Settings* or *Update check turned off by your organization*. The card changes by itself when a check starts and when it ends.
+- **Install** on the card looks at the release again before it asks, so an old answer is never installed. When installing is off in Settings or by policy, the card has **Release page** instead. **What's new** opens What's new. **Check now** asks again.
+- **On a device that does not check** (as SYSTEM, in Windows PE, during Windows setup or in a task sequence) the card shows the version only.
+- **Settings > Updates** shows the same line in its Version row, and **Check now** there updates the card.
+- **The demo** shows the card as up to date without asking GitHub. `--select update-available`, `could-not-check`, `turned-off`, `turned-off-policy` and `checking` with `--shot` draw the other states.
+
+### When it checks
+
+- **The check runs the moment PxeVice opens**, not 8 seconds later. It runs on its own thread, so the window opens as fast as before. Then it checks every 6 hours while PxeVice is open.
+- **The same rules as before.** Only published releases are offered, never pre-releases. The setting, the policy `DisableUpdateCheck` and `DisableUpdateInstall`, and the stop in the demo, in screenshots, on the command line, as SYSTEM, in Windows PE and during setup are unchanged. Nothing but the request for the latest release is sent.
+- The text of the setting and of the policy `DisableUpdateCheck` says when PxeVice checks (when it opens, then every 6 hours).
 
 ## PxeVice 3.0.0
 

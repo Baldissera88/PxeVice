@@ -44,7 +44,7 @@ A demo or screenshot run writes none of this: its settings stay in memory, it wr
 
 ## The update check
 
-8 seconds after PxeVice opens, and then every 6 hours, PxeVice asks GitHub for the latest release of `Baldissera88/PxeVice`. It is one request, like a browser would make, so GitHub sees the address of the PC and the version of PxeVice in the request. PxeVice sends no name, no site and no identifier. It does not ask as SYSTEM, in Windows PE, during Windows setup or the Enrollment Status Page, or while a task sequence runs, and `PxeVice.exe /checkupdate` follows the same rules. The demo does not ask at all.
+When PxeVice opens, and then every 6 hours, PxeVice asks GitHub for the latest release of `Baldissera88/PxeVice`. It is one request, like a browser would make, so GitHub sees the address of the PC and the version of PxeVice in the request. PxeVice sends no name, no site and no identifier. It does not ask as SYSTEM, in Windows PE, during Windows setup or the Enrollment Status Page, or while a task sequence runs, and `PxeVice.exe /checkupdate` follows the same rules. The demo does not ask at all.
 
 Turn it off in Settings > Updates, or for everyone with the policy `DisableUpdateCheck = 1` under `HKLM\SOFTWARE\Policies\PxeVice`. Installing is off until a user turns it on, and `DisableUpdateInstall = 1` turns it off for everyone.
 

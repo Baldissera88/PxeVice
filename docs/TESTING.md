@@ -161,7 +161,9 @@ The logic is covered by `./tests/run.sh`. These are the checks that need real Wi
 
 ### Updates
 
-- [ ] With a newer release on GitHub: the banner says so 8 seconds after PxeVice opens (not at once), and again within 6 hours if you leave it open
+- [ ] With a newer release on GitHub: the version card at the top of the Overview says Checking for updates and then "x.y.z is available" the moment PxeVice opens (not after a delay), the banner says so, and the card checks again within 6 hours if you leave it open. The window opens as fast as before
+- [ ] The version card, in the classic layout and in the new one: the first line has the version, MSI or exe, and the build date. Up to date shows the time (HH:mm). **Check now** asks again. With GitHub blocked it says Could not check with **Retry**. With *Check for updates* off in Settings it says so and has **Check now**; with the policy `DisableUpdateCheck` it says "turned off by your organization" and has no button. As SYSTEM, in Windows PE or during setup it shows the version only
+- [ ] **Install** on the card asks GitHub again, then shows the question and the update window as the banner does. With *Install updates from PxeVice* off it says **Release page**. **What's new** opens What's new. The Version row in Settings > Updates says the same as the card
 - [ ] **Update** shows the notes. **Install** opens the update window with the steps downloading, checking, closing, installing and starting, and the bar fills with the download and then moves. PxeVice opens again in the new version with the machine you had selected
 - [ ] The MSI install with `msiexec /qn` and the UAC prompt: the prompt appears over or behind the update window, and declining it shows the 1223 message with **Retry**
 - [ ] A copy run from a folder (not installed with the MSI) replaces its own `PxeVice.exe` while the checked copy is held, and opens again. The helper window appears at the same place as PxeVice's window
